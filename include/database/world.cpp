@@ -134,11 +134,10 @@ void block::reset()
             else if (type == '\x03'/*lock*/)
             {
                 if (!is_tile_lock(block.fg)) this->is_public = (block.state[2] & S_PUBLIC); // @note check if world lock has S_PUBLIC flag, i will change this later
-                int access = std::ranges::count_if(this->access, std::identity{});
                 
                 blob.u8(this->lock_state);
                 blob.i32(this->owner);
-                blob.i32(access);
+                blob.i32(this->access.size());
                 /* @todo access list */
             }
             else if (type == '\x04'/*seed*/)

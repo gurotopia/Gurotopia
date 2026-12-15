@@ -9,10 +9,13 @@ void action::wrench(ENetEvent& event, const std::string& header)
     std::vector<std::string> pipes = readch(header, '|');
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
 
+    auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
+    if (world == worlds.end()) return; // @note peer was not in a world, therefore nothing to exit from.
+
     if ((pipes[3ull] == "netid" && !pipes[4ull].empty()/*empty netid*/))
     {
         const short netid = atoi(pipes[4ull].c_str());
-        peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&event, pPeer, netid](ENetPeer *peer) 
+        peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&event, &world, pPeer, netid](ENetPeer *peer) 
         {
             ::peer *pOthers = static_cast<::peer*>(peer->data);
             if (pOthers->netid == netid)
@@ -21,6 +24,10 @@ void action::wrench(ENetEvent& event, const std::string& header)
                 /* wrench yourself */
                 if (pOthers->user_id == pPeer->user_id)
                 {
+                    bool access_offer = false;
+                    for (int nid : world->access_offer)
+                        if (nid == pPeer->netid) access_offer = true;
+                        
                     send_varlist(event.peer, {
                         "OnDialogRequest",
                         ::create_dialog()
@@ -30,6 +37,7 @@ void action::wrench(ENetEvent& event, const std::string& header)
                             .add_player_info(pOthers->display_growid, std::to_string(lvl), pOthers->level.back(), 50 * (lvl * lvl + 2))
                             .add_spacer("small")
                             .add_spacer("small")
+                            .add_button("acceptlock", (access_offer) ? "`2Accept Access on World Lock``" : "")
                             .add_button("renew_pvp_license", "Get Card Battle License")
                             .add_spacer("small")
                             .set_custom_spacing(5, 10)

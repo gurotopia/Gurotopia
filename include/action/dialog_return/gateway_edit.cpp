@@ -12,8 +12,9 @@ void gateway_edit(ENetEvent& event, const ::hPipe &hPipe)
     auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
     if (world == worlds.end()) return;
 
-    if (tilex < 0 || tilex >= 100 || tiley < 0 || cord(tilex, tiley) >= world->blocks.size()) return;
-    if (world->owner != 0 && world->owner != pPeer->user_id && std::ranges::find(world->access, pPeer->user_id) == world->access.end()) return; // @note same rule as building here
+    if (cord(tilex, tiley) >= world->blocks.size()) return;
+    if (world->owner != 0 && world->owner != pPeer->user_id && 
+        std::ranges::find(world->access, pPeer->user_id) == world->access.end()) return; // @note same rule as building here
 
     block &block = world->blocks[cord(tilex, tiley)];
 

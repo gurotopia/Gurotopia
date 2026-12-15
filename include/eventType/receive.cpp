@@ -15,7 +15,7 @@ void receive(ENetEvent& event)
                 reinterpret_cast<const char*>(event.packet->data + 4), 
                 event.packet->dataLength - 4 - sizeof('\0')
             };
-            print(header);
+            print(header.c_str());
             
             for (char &c : header) if (c == '\n') c = '|';
             const std::vector<std::string> pipes = readch(header, '|');

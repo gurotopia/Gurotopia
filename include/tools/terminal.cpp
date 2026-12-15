@@ -1,10 +1,10 @@
 #include "terminal.hpp"
 
-#include <string_view>
+#include <cstring>
 
-void print(std::string_view str, FILE *file)
+void print(const void *__restrict__ _Str, FILE *__restrict__ _File)
 {
-    fwrite(str.data(), sizeof(char), str.length(), file);
+    std::fwrite(_Str, sizeof(char), std::strlen((const char*)_Str), _File);
     
-    fwrite("\n", sizeof(char), sizeof('\n'), file);
+    std::fwrite("\n", sizeof(char), sizeof('\n'), _File);
 }

@@ -2,4 +2,4 @@
 
 #include <cstdio>
 
-void print(std::string_view str, FILE *file = stdout);
+void print(const void *__restrict__ _Str, FILE *__restrict__ _File = stdout);

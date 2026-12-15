@@ -40,9 +40,9 @@ static void cross_close(SOCKET fd)
 static void cross_log(const std::string &message)
 {
 #ifdef _WIN32
-    print(std::format("{}: {}", message, WSAGetLastError()));
+    print(std::format("{}: {}", message, WSAGetLastError()).c_str());
 #else // @note unix
-    print(std::format("{}: {}", message, strerror(errno)));
+    print(std::format("{}: {}", message, strerror(errno)).c_str());
 #endif
 }
 
@@ -83,7 +83,7 @@ void https::listener()
         {
             print("ASN1_TIME_diff() failed.");
         }
-        print(std::format("certificate expires in {} days", day));
+        print(std::format("certificate expires in {} days", day).c_str());
     }
     
 #ifdef SIGPIPE // @note unix
@@ -141,7 +141,7 @@ void https::listener()
     {
         cross_log("failed to listen on socket");
     }
-    else print(std::format("listening on {}:{}", gServer_data.server, gServer_data.port));
+    else print(std::format("listening on {}:{}", gServer_data.server, gServer_data.port).c_str());
     
     while (true)
     {
@@ -164,7 +164,7 @@ void https::listener()
             int rbytes = SSL_read(ssl, buf, sizeof(buf));
             if (rbytes <= 0) print("SSL_read() failed."); // @todo support retryable
             else {
-                print(std::string(buf, rbytes)); // @note to confirm the peer connected. else you could also see if loginurl dashboard appears.
+                print(buf); // @note to confirm the peer connected. else you could also see if loginurl dashboard appears.
 
                 int wbytes = SSL_write(ssl, response.c_str(), response.length());
                 if (wbytes < response.length()) print("SSL_write() failed."); // @todo support retryable

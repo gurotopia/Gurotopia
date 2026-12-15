@@ -12,7 +12,7 @@ public:
 
     void create_table_if_not_exist();
     bool column_found(const std::string &table, const std::string &column);
-    int alter_table(const std::string &table, const std::string &column);
+    int  alter_table(const std::string &table, const std::string &column);
     void integrity();
 
     void mysql_connect();
@@ -76,49 +76,49 @@ struct blob
     
     bool read_f32(float &val, int &pos)
     {
-        if (pos + (int)sizeof(float) > (int)mData.size()) return false;
+        if (pos + sizeof(float) > mData.size()) return false;
         memcpy(&val, mData.data()+pos, sizeof(float));
         pos += sizeof(float);
         return true;
     }
     bool read_i32(int &val, int &pos)
     {
-        if (pos + (int)sizeof(int) > (int)mData.size()) return false;
+        if (pos + sizeof(int) > mData.size()) return false;
         memcpy(&val, mData.data()+pos, sizeof(int));
         pos += sizeof(int);
         return true;
     }
     bool read_u32(u_int &val, int &pos)
     {
-        if (pos + (int)sizeof(u_int) > (int)mData.size()) return false;
+        if (pos + sizeof(u_int) > mData.size()) return false;
         memcpy(&val, mData.data()+pos, sizeof(u_int));
         pos += sizeof(u_int);
         return true;
     }
     bool read_i16(short &val, int &pos)
     {
-        if (pos + (int)sizeof(short) > (int)mData.size()) return false;
+        if (pos + sizeof(short) > mData.size()) return false;
         memcpy(&val, mData.data()+pos, sizeof(short));
         pos += sizeof(short);
         return true;
     }
     bool read_u16(u_short &val, int &pos)
     {
-        if (pos + (int)sizeof(u_short) > (int)mData.size()) return false;
+        if (pos + sizeof(u_short) > mData.size()) return false;
         memcpy(&val, mData.data()+pos, sizeof(u_short));
         pos += sizeof(u_short);
         return true;
     }
     bool read_i8(char &val, int &pos)
     {
-        if (pos + (int)sizeof(char) > (int)mData.size()) return false;
+        if (pos + sizeof(char) > mData.size()) return false;
         memcpy(&val, mData.data()+pos, sizeof(char));
         pos += sizeof(char);
         return true;
     }
     bool read_u8(u_char &val, int &pos)
     {
-        if (pos + (int)sizeof(u_char) > (int)mData.size()) return false;
+        if (pos + sizeof(u_char) > mData.size()) return false;
         memcpy(&val, mData.data()+pos, sizeof(u_char));
         pos += sizeof(u_char);
         return true;

@@ -24,7 +24,11 @@ void shift_pos(const std::vector<u_char> &data, u_int &pos, T &value) noexcept /
 {
     u_char *i8 = reinterpret_cast<u_char*>(&value);
 
-    if (pos + sizeof(T) >= data.size()) print("this items.dat is unsupported");
+    if (pos + sizeof(T) >= data.size()) 
+    {
+        print("this items.dat is unsupported");
+        return;
+    }
     for (std::size_t i = 0ull; i < sizeof(T); ++i) 
     {
         i8[i] = data[pos + i];
@@ -47,18 +51,25 @@ void data_modify(std::vector<u_char> &data, const u_int &pos, const T &value) no
 
 void decode_items_dat()
 {
-    const u_int size = std::filesystem::file_size("items.dat");
+    std::ifstream file("items.dat", std::ios::binary);
+    if (!file.is_open() || !file.good()) print("error: items.dat does not exist or corrupted!");
+
+    file.seekg(0, std::ios::end);
+    std::streampos size = file.tellg(); // @todo handle failure (-1)
+    file.seekg(0, std::ios::beg);
+
     im_data = compress_state(::gamePacket{ 
         .type = 0x10,/*PACKET_SEND_ITEM_DATABASE_DATA*/ 
         .state = (int)gamePacketState::EXTENDED, 
-        .size = size 
+        .size = (u_int)size 
     }).data();
     
     u_int pos = im_data.size(); // @note sizeof(::gamePacket)
     im_data.resize(pos + size); // @note resize to fit binary data
-    
-    std::ifstream("items.dat", std::ios::binary)
-        .read((char*)&im_data[pos], size); // @note the binary data···
+    if (file.good())
+    {
+        file.read((char*)&im_data[pos], size); // @note the binary data···
+    }
 
     u_short version{};
     shift_pos(im_data, pos, version);

@@ -1,6 +1,7 @@
 #include "pch.hpp"
 
 #include "tools/terminal.hpp"
+#include <openssl/err.h>
 #include <openssl/ssl.h>
 
 #ifdef _WIN32
@@ -155,16 +156,22 @@ void https::listener()
         /* https://docs.openssl.org/3.0/man3/SSL_set_fd/#return-values */
         /* https://docs.openssl.org/3.0/man3/SSL_accept/#return-values */
         else if (SSL_set_fd(ssl, fd) != 1 || SSL_accept(ssl) <= 0) {
-            //int ret = SSL_get_error(ssl, 3);
-            print("SSL handshake failed.");
+            unsigned long err = ERR_get_error();
+            char errbuf[256] = "unknown error";
+            if (err != 0) ERR_error_string_n(err, errbuf, sizeof(errbuf));
+            const char* sni = SSL_get_servername(ssl, TLSEXT_NAMETYPE_host_name);
+            print(std::format("SSL handshake failed: {} (sni={})", errbuf, sni ? sni : "none").c_str());
         }
         else {
-            char buf[245+38]; // @note size of growtopia's POST request.
+            // @note ~196 byte POST request; growtopia may coalesce or fragment it, so allow a full buffer.
+            std::string buf; // @note sized by SSL_read below to avoid non-null-terminated garbage in logs.
+            buf.resize(64 * 1024);
 
-            int rbytes = SSL_read(ssl, buf, sizeof(buf));
+            int rbytes = SSL_read(ssl, buf.data(), static_cast<int>(buf.size()));
             if (rbytes <= 0) print("SSL_read() failed."); // @todo support retryable
             else {
-                print(buf); // @note to confirm the peer connected. else you could also see if loginurl dashboard appears.
+                buf.resize(rbytes);
+                print(buf.c_str()); // @note to confirm the peer connected. else you could also see if loginurl dashboard appears.
 
                 int wbytes = SSL_write(ssl, response.c_str(), response.length());
                 if (wbytes < response.length()) print("SSL_write() failed."); // @todo support retryable

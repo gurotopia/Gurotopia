@@ -43,7 +43,11 @@ void action::tankIDName(ENetEvent& event, const std::string& header)
     else if (!pPeer->growid.empty()) {
         loaded = pPeer->load(pPeer->growid, pPeer->password);
     }
-    if (!loaded) send_gameMessage(event.peer, {.message = "action|logon_fail\n"}); // @note triggers action|quit on client.
+    if (!loaded)
+    {
+        send_gameMessage(event.peer, {.message = "action|logon_fail\n"}); // @note triggers action|quit on client.
+        return;
+    }
 
     send_varlist(event.peer, { "OnOverrideGDPRFromServer", 18, 1, 0, 1 });
 

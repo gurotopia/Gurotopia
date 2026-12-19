@@ -87,15 +87,15 @@ template std::string peer::mysql_select<std::string>(const std::string&, const s
 
 void peer::mysql_select_all(bool by_user_id)
 {
-    this->user_id    = this->mysql_select<signed>("uid");
-    this->growid     = this->mysql_select<std::string>("growid");
-    this->password   = this->mysql_select<std::string>("password");
-    this->created_at = this->mysql_select<std::time_t>("created_at", "UNIX_TIMESTAMP");
-    this->gems       = this->mysql_select<long long>("gems");
-    this->wl_storage = this->mysql_select<signed>("wl_storage");
-    this->level[0]   = this->mysql_select<signed>("level");
-    this->level[1]   = this->mysql_select<signed>("xp");
-    auto inventory   = this->mysql_select<::blob>("inventory");
+    this->user_id    = this->mysql_select<signed>("uid", "", by_user_id);
+    this->growid     = this->mysql_select<std::string>("growid", "", by_user_id);
+    this->password   = this->mysql_select<std::string>("password", "", by_user_id);
+    this->created_at = this->mysql_select<std::time_t>("created_at", "UNIX_TIMESTAMP", by_user_id);
+    this->gems       = this->mysql_select<long long>("gems", "", by_user_id);
+    this->wl_storage = this->mysql_select<signed>("wl_storage", "", by_user_id);
+    this->level[0]   = this->mysql_select<signed>("level", "", by_user_id);
+    this->level[1]   = this->mysql_select<signed>("xp", "", by_user_id);
+    auto inventory   = this->mysql_select<::blob>("inventory", "", by_user_id);
 
     if (inventory.size() >= sizeof(int)/*slot_size*/ + sizeof(short)/*size*/)
     {

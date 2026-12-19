@@ -1,4 +1,6 @@
 #requires -Version 5.0
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'Interactive console script; Write-Host provides colored prompts and status output.')]
+param()
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -22,7 +24,9 @@ function Get-LoginUrl {
 }
 
 function Set-LoginUrl {
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param([string]$Path, [string]$Url)
+    if (-not $PSCmdlet.ShouldProcess($Path, "Set loginurl to $Url")) { return }
     $newLine = "`n"
     if (-not (Test-Path -LiteralPath $Path)) {
         $content = @(
@@ -57,7 +61,9 @@ function Set-LoginUrl {
 function Install-GuroLogin {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    } catch {}
+    } catch {
+        Write-Verbose "Could not enable TLS 1.2: $($_.Exception.Message)"
+    }
 
     $apiUrl = "https://api.github.com/repos/$Repo/releases/latest"
     Write-Host "Looking up the latest GuroLogin release..." -ForegroundColor Cyan
@@ -145,7 +151,7 @@ try {
             if ($null -ne $LASTEXITCODE) { $exitCode = $LASTEXITCODE }
         } finally {
             if ($null -ne $guroLogin) {
-                try { $guroLogin.Refresh() } catch {}
+                try { $guroLogin.Refresh() } catch { Write-Verbose "Could not refresh GuroLogin process state: $($_.Exception.Message)" }
                 if (-not $guroLogin.HasExited) {
                     Stop-Process -Id $guroLogin.Id -Force -ErrorAction SilentlyContinue
                 }

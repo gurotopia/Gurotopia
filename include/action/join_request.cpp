@@ -80,8 +80,14 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
             pPeer->display_growid = std::format("`^{}``", pPeer->growid);
 
         pPeer->rest_pos = world.spawn;
+        pPeer->pos = world.spawn;
 
         pPeer->netid = ++world.netid_counter;
+
+        // @note spawn the local avatar first so the client accepts other spawns in this world.
+        on::Spawn(*event.peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= DEVELOPER, true);
+        on::SetClothing(*event.peer, *pPeer);
+
         peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&event, &pPeer, &world](ENetPeer *peer/*send to everyone in world*/) 
         {
             ::peer *pOthers = static_cast<::peer*>(peer->data); // @note everyone in world's peer.data
@@ -89,8 +95,9 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
             if (pOthers->user_id != pPeer->user_id)
             {
                 on::Spawn(*event.peer, pOthers->netid, pOthers->user_id, pOthers->pos, pOthers->display_growid, pOthers->country, pOthers->role, pOthers->role >= DEVELOPER, false);
+                on::SetClothing(*event.peer, *pOthers);
                 on::Spawn(*peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= DEVELOPER, false);
-                on::SetClothing(peer);
+                on::SetClothing(*peer, *pPeer);
                 on::ConsoleMessage(peer, std::format("`5<{} entered, `w{}`` others here>``", pPeer->display_growid, world.visitors));
                 send_varlist(peer, {
                     "OnTalkBubble",
@@ -100,7 +107,6 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
                 });
             }
         });
-        on::Spawn(*event.peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= DEVELOPER, true);
 
         if (pPeer->billboard.id != 0) on::BillboardChange(event); // @note don't waste memory if billboard is empty.
 
@@ -117,7 +123,6 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
         );
         world_lock_message(event, world);
         ++world.visitors;
-        on::SetClothing(event.peer);
         on::CountryState(event);
 
         send_varlist(event.peer, {

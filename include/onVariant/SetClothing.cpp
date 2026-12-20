@@ -34,7 +34,19 @@ void on::SetClothing(ENetPeer *peer)
 {
     ::peer *pPeer = static_cast<::peer*>(peer->data);
 
-    send_clothing_variant(*peer, *pPeer);
+    if (!pPeer->recent_worlds.empty() && !pPeer->recent_worlds.back().empty())
+    {
+        const std::string &world_name = pPeer->recent_worlds.back();
+        peers(world_name, PeerSearch::WORLD, [&](ENetPeer *p)
+        {
+            send_clothing_variant(*p, *pPeer);
+        });
+    }
+    else
+    {
+        send_clothing_variant(*peer, *pPeer);
+    }
+
     ::gamePacket gamePacket = character_state(*pPeer);
     send_gamePacket(*peer, gamePacket); // @todo handle for 'p'
 }

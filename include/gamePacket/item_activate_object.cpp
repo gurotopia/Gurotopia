@@ -7,13 +7,19 @@
 
 void item_activate_object(ENetEvent& event, ::gamePacket gamePacket) 
 {
+    if (!event.peer || !event.peer->data) return;
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    if (pPeer->netid == 0) return;
 
     auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
     if (world == worlds.end()) return;
 
     auto object = std::ranges::find(world->objects, gamePacket.id, &::object::uid);
     if (object == world->objects.end()) return; // @note already picked up (the game can ask twice)
+
+    const ::pos obj_tile = object->pos.by_32(true);
+    const ::pos peer_tile = pPeer->pos.by_32(true);
+    if (pPeer->role < MODERATOR && (std::abs(obj_tile.x_int() - peer_tile.x_int()) > 6 || std::abs(obj_tile.y_int() - peer_tile.y_int()) > 6)) return;
 
     u_short left = 0;
     if (object->id != 112/*gem*/)

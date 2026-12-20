@@ -40,7 +40,24 @@ void mysql_gateway::create_table_if_not_exist()
         "tile_locks BLOB,"
         "weather INT DEFAULT 0"
     ")");
-    
+    if (error) print(mysql_error(mysql));
+    error = mysql_query(mysql,
+        "CREATE TABLE IF NOT EXISTS friend_relation ("
+        "uid_a INT NOT NULL,"
+        "uid_b INT NOT NULL,"
+        "status TINYINT NOT NULL DEFAULT 0,"
+        "requester_uid INT NOT NULL,"
+        "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
+        "PRIMARY KEY (uid_a, uid_b)"
+    ")");
+    if (error) print(mysql_error(mysql));
+    error = mysql_query(mysql,
+        "CREATE TABLE IF NOT EXISTS peer_ignore ("
+        "uid INT NOT NULL,"
+        "target_uid INT NOT NULL,"
+        "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
+        "PRIMARY KEY (uid, target_uid)"
+    ")");
     if (error) print(mysql_error(mysql));
 }
 

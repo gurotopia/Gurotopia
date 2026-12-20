@@ -14,6 +14,7 @@
 
 #include "create_blast.hpp"
 #include "socialportal.hpp"
+#include "friends.hpp"
 #include "megaphone.hpp"
 
 #include "__dialog_return.hpp"
@@ -21,6 +22,7 @@
 std::unordered_map<std::string, std::function<void(ENetEvent &, const ::hPipe &)>> dialog_return_pool
 {
     {"popup", std::bind(&popup, std::placeholders::_1, std::placeholders::_2)},
+    {"sendpm_dialog", std::bind(&sendpm_dialog, std::placeholders::_1, std::placeholders::_2)},
 
     {"drop_item", std::bind(&drop_item, std::placeholders::_1, std::placeholders::_2)},
     {"trash_item", std::bind(&trash_item, std::placeholders::_1, std::placeholders::_2)},
@@ -37,5 +39,6 @@ std::unordered_map<std::string, std::function<void(ENetEvent &, const ::hPipe &)
 
     {"create_blast", std::bind(&create_blast, std::placeholders::_1, std::placeholders::_2)},
     {"socialportal", std::bind(&socialportal, std::placeholders::_1, std::placeholders::_2)},
+    {"friends", std::bind(&friends_dialog, std::placeholders::_1, std::placeholders::_2)},
     {"megaphone", std::bind(&megaphone, std::placeholders::_1, std::placeholders::_2)}
 };

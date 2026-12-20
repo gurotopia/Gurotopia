@@ -3,6 +3,8 @@
 #include "onVariant/Action.hpp"
 
 #include "msg.hpp"
+#include "friend.hpp"
+#include "ignore.hpp"
 #include "sb.hpp"
 #include "time.hpp"
 #include "who.hpp"
@@ -20,7 +22,7 @@
 /* if you plan to use this outside of this file, please include in __command.hpp (^-^) - and just make it a void. */
 void help_return(ENetEvent& event, const std::string_view text)
 {
-    send_gameMessage(event.peer, {.message = "action|log\nmsg|>> Commands: /msg /sb /time /who /me /find /warp /punch /skin /news /weather /ghost /ageworld /wave /dance /love /sleep /facepalm /fp /smh /yes /no /omg /idk /shrug /furious /rolleyes /foldarms /stubborn /fold /dab /sassy /dance2 /march /grumpy /shy"});
+    send_gameMessage(event.peer, {.message = "action|log\nmsg|>> Commands: /msg /friend /ignore /unignore /sb /time /who /me /find /warp /punch /skin /news /weather /ghost /ageworld /wave /dance /love /sleep /facepalm /fp /smh /yes /no /omg /idk /shrug /furious /rolleyes /foldarms /stubborn /fold /dab /sassy /dance2 /march /grumpy /shy"});
 }
 
 const std::unordered_map<std::string_view, void(*)(ENetEvent&, std::string_view)> cmd_pool
@@ -28,6 +30,9 @@ const std::unordered_map<std::string_view, void(*)(ENetEvent&, std::string_view)
     {"/help", help_return},
     {"/?", help_return},
     {"/msg", msg},
+    {"/friend", command::friend_cmd},
+    {"/ignore", command::ignore},
+    {"/unignore", command::unignore},
     {"/sb", sb},
     {"/time", command::time}, // @note namespace is to prevent mismatching C time
     {"/who", who},

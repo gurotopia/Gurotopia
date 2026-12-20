@@ -49,6 +49,13 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
             it = worlds.emplace(worlds.end(), name);
             
         ::world &world = *it;
+        if (pPeer->level.front() < world.minimum_entry_level &&
+            world.owner != pPeer->user_id &&
+            !pPeer->role &&
+            std::ranges::find(world.access, pPeer->user_id) == world.access.end())
+        {
+            throw std::runtime_error(std::format("You must be at least level {} to enter this world.", world.minimum_entry_level));
+        }
         {
             ::blob blob = compress_state(::gamePacket{ .type = 0x04, /*PACKET_SEND_MAP_DATA*/ .state = (int)gamePacketState::EXTENDED });
             blob.push_back(world.serialize());

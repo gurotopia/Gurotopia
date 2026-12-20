@@ -24,6 +24,14 @@ void tile_activate(ENetEvent& event, ::gamePacket gamePacket)
         case type::DOOR: // @todo add door-to-door with door::id
         case type::PORTAL:
         {
+            if (!world->can_break(pPeer->user_id, gamePacket.punch, pPeer->role) && (block.state[2] & S_LOCKED))
+            {
+                send_varlist(event.peer, ::VariantList{ "OnZoomCamera", 10000.0f, 1000u }, -1, 400);
+                send_varlist(event.peer, ::VariantList{ "OnSetFreezeState", 0u }, pPeer->netid, 200);
+                send_varlist(event.peer, ::VariantList{ "OnTalkBubble", pPeer->netid, "``The door is `4locked``!", 1u }, -1, 400);
+                return;
+            }
+
             auto door = std::ranges::find(world->doors, gamePacket.punch, &::door::pos);
             if (door != world->doors.end() && !door->dest.empty())
             {

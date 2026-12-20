@@ -22,6 +22,13 @@ struct hPipe
 
         return "";
     }
+    bool contains(const std::string &key) const
+    {
+        for (const std::pair<std::string, std::string> &pair : mPairs)
+            if (pair.first == key) return true;
+
+        return false;
+    }
 private:
     std::vector<std::pair<std::string, std::string>> mPairs;
 };

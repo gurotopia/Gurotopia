@@ -12,6 +12,8 @@ void action::quit_to_exit(ENetEvent& event, const std::string& header, bool skip
     auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
     if (world == worlds.end()) return; // @note peer was not in a world, therefore nothing to exit from.
 
+    world->remove_access_offers(pPeer->user_id);
+
     std::string message = std::format("`5<{} left, `w{}`` others here>``", pPeer->display_growid, world->visitors-1);
     std::string netid = std::format("netID|{}\n", pPeer->netid);
     std::string pId = std::format("pId|{}\n", pPeer->user_id); // @note this is found during OnSpawn 'eid', the value is the same for user_id.
@@ -19,9 +21,6 @@ void action::quit_to_exit(ENetEvent& event, const std::string& header, bool skip
     {
         ::peer *pOthers = static_cast<::peer*>(peer->data);
 
-        auto it = std::ranges::find(world->access_offer, pOthers->user_id);
-        if (it != world->access_offer.end()) world->access_offer.erase(it);
-        
         if (pOthers->user_id == pPeer->user_id) return;
 
         on::ConsoleMessage(event.peer, message);

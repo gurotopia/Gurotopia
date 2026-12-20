@@ -84,8 +84,12 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
 
         pPeer->netid = ++world.netid_counter;
 
-        // @note spawn the local avatar first so the client accepts other spawns in this world.
+        // @note spawn and position the local avatar before sending any other avatars.
         on::Spawn(*event.peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= DEVELOPER, true);
+        send_varlist(event.peer, {
+            "OnSetPos",
+            CL_Vec2f{pPeer->rest_pos.x, pPeer->rest_pos.y}
+        }, pPeer->netid);
         on::SetClothing(*event.peer, *pPeer);
 
         peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&event, &pPeer, &world](ENetPeer *peer/*send to everyone in world*/) 
@@ -109,11 +113,6 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
         });
 
         if (pPeer->billboard.id != 0) on::BillboardChange(event); // @note don't waste memory if billboard is empty.
-
-        send_varlist(event.peer, {
-            "OnSetPos", 
-            CL_Vec2f{pPeer->rest_pos.x, pPeer->rest_pos.y}
-        }, pPeer->netid);
 
         on::ConsoleMessage(event.peer, 
             std::format(

@@ -34,7 +34,19 @@ void on::SetClothing(ENetPeer *peer)
 {
     ::peer *pPeer = static_cast<::peer*>(peer->data);
 
-    send_clothing_variant(*peer, *pPeer);
+    if (!pPeer->recent_worlds.empty() && !pPeer->recent_worlds.back().empty())
+    {
+        const std::string &world_name = pPeer->recent_worlds.back();
+        peers(world_name, PeerSearch::WORLD, [&](ENetPeer *p)
+        {
+            send_clothing_variant(*p, *pPeer);
+        });
+    }
+    else
+    {
+        send_clothing_variant(*peer, *pPeer);
+    }
+
     ::gamePacket gamePacket = character_state(*pPeer);
     send_gamePacket(*peer, gamePacket); // @todo handle for 'p'
 }
@@ -44,4 +56,26 @@ void on::SetClothing(ENetPeer &peer, const ::peer &target)
     send_clothing_variant(peer, target);
     ::gamePacket gamePacket = character_state(target);
     send_data(peer, compress_state(gamePacket));
+}
+
+void on::ChangeSkin(ENetPeer *peer)
+{
+    ::peer *pPeer = static_cast<::peer*>(peer->data);
+    VariantList vlist {
+        "OnChangeSkin",
+        (pPeer->state & S_GHOST) ? -140 : pPeer->skin_color
+    };
+
+    if (!pPeer->recent_worlds.empty() && !pPeer->recent_worlds.back().empty())
+    {
+        const std::string &world_name = pPeer->recent_worlds.back();
+        peers(world_name, PeerSearch::WORLD, [&](ENetPeer *p)
+        {
+            send_varlist(p, vlist, pPeer->netid);
+        });
+    }
+    else
+    {
+        send_varlist(peer, vlist, pPeer->netid);
+    }
 }

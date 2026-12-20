@@ -95,6 +95,8 @@ void peer::mysql_select_all(bool by_user_id)
     this->wl_storage = this->mysql_select<signed>("wl_storage", "", by_user_id);
     this->level[0]   = this->mysql_select<signed>("level", "", by_user_id);
     this->level[1]   = this->mysql_select<signed>("xp", "", by_user_id);
+    const u_int saved_skin = this->mysql_select<unsigned>("skin_color", "", by_user_id);
+    if (saved_skin != 0u) this->skin_color = saved_skin;
     auto inventory   = this->mysql_select<::blob>("inventory", "", by_user_id);
 
     if (inventory.size() >= sizeof(int)/*slot_size*/ + sizeof(short)/*size*/)
@@ -138,16 +140,17 @@ void peer::mysql_update_all()
 {
     if (this->growid.empty()) return;
 
-    ::hStmt hStmt{ "UPDATE peer SET inventory = ?, gems = ?, level = ?, xp = ?, wl_storage = ? WHERE growid = ?" };
+    ::hStmt hStmt{ "UPDATE peer SET inventory = ?, gems = ?, level = ?, xp = ?, wl_storage = ?, skin_color = ? WHERE growid = ?" };
     const ::blob inventory = this->serialize_inventory();
     const int level_value = this->level[0], xp_value = this->level[1];
 
-    MYSQL_BIND params[6] = {
+    MYSQL_BIND params[7] = {
         make_bind_in(inventory),
         make_bind_in(this->gems),
         make_bind_in(level_value),
         make_bind_in(xp_value),
         make_bind_in(this->wl_storage),
+        make_bind_in(this->skin_color),
         make_bind_in(this->growid)
     };
     hStmt.bind_param(params);

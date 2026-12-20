@@ -21,7 +21,8 @@ void mysql_gateway::create_table_if_not_exist()
         "gems BIGINT DEFAULT 0,"
         "wl_storage INT DEFAULT 0,"
         "level INT DEFAULT 1,"
-        "xp INT DEFAULT 0"
+        "xp INT DEFAULT 0,"
+        "skin_color INT UNSIGNED DEFAULT 2527912447"
     ")");
     error = mysql_query(mysql, 
         "CREATE TABLE IF NOT EXISTS world ("
@@ -67,6 +68,7 @@ void mysql_gateway::integrity()
     if (!column_found("peer", "level")) alter_table("peer", "level INT DEFAULT 1");
     if (!column_found("peer", "xp"))    alter_table("peer", "xp INT DEFAULT 0");
     if (!column_found("peer", "wl_storage")) alter_table("peer", "wl_storage INT DEFAULT 0");
+    if (!column_found("peer", "skin_color")) alter_table("peer", "skin_color INT UNSIGNED DEFAULT 2527912447");
 
     if (!column_found("world", "is_public")) alter_table("world", "is_public TINYINT DEFAULT 0");
     if (!column_found("world", "lock_state")) alter_table("world", "lock_state TINYINT UNSIGNED DEFAULT 0");

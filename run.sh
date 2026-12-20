@@ -62,6 +62,12 @@ EOF
 }
 
 install_guro_login() {
+  if [ -f "$ROOT/guro-login" ]; then
+    chmod +x "$ROOT/guro-login"
+    echo "Using existing GuroLogin in $ROOT (delete it to re-download)."
+    return 0
+  fi
+
   local tool
   for tool in curl tar xz; do
     if ! command -v "$tool" >/dev/null 2>&1; then

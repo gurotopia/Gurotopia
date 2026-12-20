@@ -56,6 +56,7 @@ void gateway_edit(ENetEvent& event, const ::hPipe &hPipe)
         block.state[2] |= atoi(hPipe["checkbox_public"].c_str()) ? S_PUBLIC : S_LOCKED;
     }
 
+    world->dirty = true;
     send_tile_update(event, {
         .id = block.fg,
         .punch = { tilex, tiley }

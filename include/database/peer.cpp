@@ -155,6 +155,7 @@ void peer::mysql_update_all()
     };
     hStmt.bind_param(params);
     hStmt.execute();
+    this->dirty = false;
 }
 
 bool peer::load(const std::string &growid, const std::string password)
@@ -212,7 +213,9 @@ u_short peer::emplace(::slot slot)
     if (it != this->slots.end()) 
     {
         const u_short excess = std::max(0, (it->count + slot.count) - 200);
-        it->count = std::min(it->count + slot.count, 200);
+        const short next_count = std::min(it->count + slot.count, 200);
+        if (next_count != it->count) this->dirty = true;
+        it->count = next_count;
         if (it->count == 0)
         {
             const ::item &item = id_to_item(it->id);
@@ -221,6 +224,7 @@ u_short peer::emplace(::slot slot)
         return excess;
     }
     this->slots.emplace_back(std::move(slot)); // @note no such item in inventory, so we create a new entry.
+    this->dirty = true;
     return 0;
 }
 
@@ -235,6 +239,8 @@ u_short peer::have_slot(::slot slot)
 
 void peer::add_xp(ENetEvent &event, u_short value) 
 {
+    if (value == 0) return;
+    this->dirty = true;
     u_short &lvl = this->level.front();
     u_short &xp = this->level.back() += value; // @note factor the new xp amount
 

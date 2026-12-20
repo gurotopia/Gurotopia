@@ -166,6 +166,8 @@ public:
     /* @todo move outside */
     std::vector<::slot> trade_offers{};
     bool trade_accepted = false;
+
+    bool dirty{false};
 };
 
 extern ENetHost* host;

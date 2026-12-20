@@ -238,6 +238,7 @@ void lock_edit(ENetEvent& event, const ::hPipe &hPipe)
         }
     }
 
+    world->dirty = true;
     send_tile_update(event, {
         .id = block.fg,
         .punch = pos

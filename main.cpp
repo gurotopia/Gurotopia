@@ -11,6 +11,7 @@
 #include "include/database/database.hpp"
 #include "include/automate/holiday.hpp"
 #include "include/tools/terminal.hpp"
+#include "include/tools/time.hpp"
 
 #include <csignal>
 #include <thread>
@@ -52,10 +53,20 @@ int main()
     check_for_holiday();
 
     ENetEvent event{};
+    u_int last_autosave = ticks();
     while (!gSignal)
+    {
         while (enet_host_service(host, &event, 1000/*ms*/) > 0)
             eventType_pool[event.type](event);
 
+        if (ticks() - last_autosave >= 30)
+        {
+            autosave_dirty_state(false);
+            last_autosave = ticks();
+        }
+    }
+
+    autosave_dirty_state(true);
     safe_disconnect_peers(gSignal);
     enet_host_destroy(host);
     if (host != nullptr) host = nullptr;

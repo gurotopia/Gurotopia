@@ -934,7 +934,6 @@ T world::mysql_select(const std::string &column, const std::string &arg)
 
     MYSQL_BIND param = make_bind_in(this->name); // WHERE
     hStmt.bind_param(&param);
-    hStmt.execute();
 
     u_long length = 0;
     MYSQL_BIND result = make_bind_out(value);
@@ -955,6 +954,7 @@ void world::mysql_select_all()
 {
     this->name = this->mysql_select<std::string>("name");
     this->owner = this->mysql_select<int>("owner");
+    this->weather_id = this->mysql_select<int>("weather");
     this->is_public = this->mysql_select<int>("is_public") != 0;
     this->lock_state = static_cast<u_char>(this->mysql_select<int>("lock_state"));
     this->minimum_entry_level = static_cast<u_int>(std::max(this->mysql_select<int>("minimum_entry_level"), 1));
@@ -1059,16 +1059,15 @@ world::world(const std::string &name) : name(name)/*DEFAULT*/
     {
         this->mysql_insert("name", this->name); // @note DEFAULT
         generate_world(*this);
+        this->dirty = true;
     }
 }
-world::~world()
-{
-    this->save();
-}
-
 void world::save()
 {
+    if (this->name.empty() || this->blocks.empty()) return;
+
     this->mysql_update("owner", this->owner);
+    this->mysql_update("weather", this->weather_id);
     this->mysql_update("is_public", static_cast<int>(this->is_public));
     this->mysql_update("lock_state", static_cast<int>(this->lock_state));
     this->mysql_update("minimum_entry_level", static_cast<int>(this->minimum_entry_level));
@@ -1128,9 +1127,29 @@ void world::save()
         }
         this->mysql_update("objects", blob);
     }
+    this->dirty = false;
+}
+
+world::~world()
+{
+    this->save();
 }
 
 std::vector<world> worlds;
+
+void autosave_dirty_state(bool force)
+{
+    for (::world &w : worlds)
+    {
+        if (force || w.dirty) w.save();
+    }
+    peers("", PeerSearch::EVERYONE, [force](ENetPeer *p)
+    {
+        ::peer *pPeer = static_cast<::peer*>(p->data);
+        if (pPeer && pPeer->logged_in && !pPeer->displaced && !pPeer->growid.empty() && (force || pPeer->dirty))
+            pPeer->mysql_update_all();
+    });
+}
 
 void send_gameMessage(ENetPeer *peer, ::gameMessage gameMessage) 
 {
@@ -1187,24 +1206,14 @@ void item_change_object(ENetEvent &event, ::gamePacket gamePacket)
 
 void merge_object(ENetEvent &event, ::slot slot, const ::pos &pos, ::world &world)
 {
-    auto object = std::ranges::find_if(world.objects, [&](const ::object &object) {
-        return object.id == slot.id && (object.pos.by_32(true) == pos.by_32(true));
-    });
-    /* @todo avoid surpassing 200 and call add_object() for the remaining amount */ // @note future self reference peer::emplace()...
-    object->count += slot.count;
-
-    item_change_object(event, ::gamePacket{
-        .netid = (int)0xfffffffd,
-        .uid   = (int)object->uid,
-        .count = static_cast<float>(object->count),
-        .id    = object->id,
-        .pos   = object->pos
-    });
+    add_object(event, slot, pos, world);
 }
 
 void remove_object(ENetEvent& event, signed uid)
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
+    if (world != worlds.end()) world->dirty = true;
 
     item_change_object(event, ::gamePacket{
         .netid = pPeer->netid,
@@ -1215,25 +1224,51 @@ void remove_object(ENetEvent& event, signed uid)
 
 int add_object(ENetEvent& event, ::slot slot, const ::pos& pos, ::world &world)
 {
-    /* @todo got a little messy */
-    auto object = std::ranges::find_if(world.objects, [&](const ::object &object) {
-        return object.id == slot.id && (object.pos.by_32(true) == pos.by_32(true));
-    });
-    if (object != world.objects.end() && object->count < 200/*@todo*/) 
-    {
-        merge_object(event, slot, pos, world);
-        return object->uid;
-    }
-    ::object it = world.objects.emplace_back(::object(slot.id, slot.count, pos, ++world.last_object_uid)); // @note a iterator ahead of time
+    if (slot.count <= 0) return 0;
 
-    item_change_object(event, ::gamePacket{
-        .netid = (int)0xffffffff,
-        .uid   = (int)it.uid,
-        .count = static_cast<float>(slot.count),
-        .id    = it.id,
-        .pos   = pos
-    });
-    return it.uid;
+    const ::pos tile_pos = pos.by_32(true);
+    int remaining = slot.count;
+    int last_uid = 0;
+
+    for (::object &object : world.objects)
+    {
+        if (remaining <= 0) break;
+        if (object.id != slot.id || object.count >= 200 || object.pos.by_32(true) != tile_pos) continue;
+
+        const int add = std::min<int>(remaining, 200 - object.count);
+        object.count += static_cast<u_short>(add);
+        remaining -= add;
+        last_uid = static_cast<int>(object.uid);
+        world.dirty = true;
+
+        item_change_object(event, ::gamePacket{
+            .netid = (int)0xfffffffd,
+            .uid   = (int)object.uid,
+            .count = static_cast<float>(object.count),
+            .id    = object.id,
+            .pos   = object.pos
+        });
+    }
+
+    while (remaining > 0)
+    {
+        if (world.objects.size() >= MAX_WORLD_OBJECTS) return 0;
+
+        const int chunk = std::min<int>(remaining, 200);
+        ::object &it = world.objects.emplace_back(::object(slot.id, static_cast<u_short>(chunk), pos, ++world.last_object_uid));
+        remaining -= chunk;
+        last_uid = static_cast<int>(it.uid);
+        world.dirty = true;
+
+        item_change_object(event, ::gamePacket{
+            .netid = (int)0xffffffff,
+            .uid   = (int)it.uid,
+            .count = static_cast<float>(it.count),
+            .id    = it.id,
+            .pos   = pos
+        });
+    }
+    return last_uid;
 }
 
 void add_drop(ENetEvent &event, ::slot im, ::pos pos, ::world &world) // @todo
@@ -1315,6 +1350,7 @@ namespace
 
 void send_tile_update(ENetEvent &event, ::gamePacket gamePacket, ::block &block, ::world &world) 
 {
+    world.dirty = true;
     ::blob blob = tile_update_blob(world, gamePacket, block);
 
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
@@ -1326,6 +1362,7 @@ void send_tile_update(ENetEvent &event, ::gamePacket gamePacket, ::block &block,
 
 void broadcast_tile_update(::world &world, ::gamePacket gamePacket, ::block &block)
 {
+    world.dirty = true;
     ::blob blob = tile_update_blob(world, gamePacket, block);
     peers(world.name, PeerSearch::WORLD, [&blob](ENetPeer *peer)
     {

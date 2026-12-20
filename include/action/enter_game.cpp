@@ -18,6 +18,11 @@ void action::enter_game(ENetEvent& event, const std::string& header)
             pPeer->display_growid
         )
     );
+    if (pPeer->kicked_existing)
+    {
+        on::ConsoleMessage(event.peer, "`4ALREADY ON: `oThis account is already online, kicking it off so you could log on.");
+        pPeer->kicked_existing = false;
+    }
     on::ConsoleMessage(event.peer, holiday_greeting().second);
     if (active_holiday == holiday::HALLOWEEN)
     {

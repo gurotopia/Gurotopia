@@ -7,6 +7,13 @@
 
 void receive(ENetEvent& event) 
 {
+    ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    if (pPeer != nullptr && pPeer->displaced)
+    {
+        enet_packet_destroy(event.packet);
+        return;
+    }
+
     switch (event.packet->data[0ull])
     {
         case 2: case 3: 

@@ -198,7 +198,8 @@ bool peer::create_account(const std::string &growid, const std::string &password
 
 peer::~peer()
 {
-    this->mysql_update_all();
+    if (this->logged_in && !this->displaced)
+        this->mysql_update_all();
 }
 
 u_short peer::emplace(::slot slot) 

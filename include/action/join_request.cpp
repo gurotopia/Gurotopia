@@ -49,6 +49,13 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
             it = worlds.emplace(worlds.end(), name);
             
         ::world &world = *it;
+        if (pPeer->level.front() < world.minimum_entry_level &&
+            world.owner != pPeer->user_id &&
+            !pPeer->role &&
+            std::ranges::find(world.access, pPeer->user_id) == world.access.end())
+        {
+            throw std::runtime_error(std::format("You must be at least level {} to enter this world.", world.minimum_entry_level));
+        }
         {
             ::blob blob = compress_state(::gamePacket{ .type = 0x04, /*PACKET_SEND_MAP_DATA*/ .state = (int)gamePacketState::EXTENDED });
             blob.push_back(world.serialize());
@@ -56,6 +63,7 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
             ENetPacket *packet = enet_packet_create(blob.data().data(), blob.size(), ENET_PACKET_FLAG_RELIABLE);
             if (enet_peer_send(event.peer, 0, packet)) enet_packet_destroy(packet);
         } // @note delete blob
+        send_varlist(event.peer, { "OnSetCurrentWeather", world.weather_id });
         {
             std::string *this_world = std::ranges::find(pPeer->recent_worlds, world.name);
             std::string *end = pPeer->recent_worlds.end();
@@ -73,8 +81,18 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
             pPeer->display_growid = std::format("`^{}``", pPeer->growid);
 
         pPeer->rest_pos = world.spawn;
+        pPeer->pos = world.spawn;
 
         pPeer->netid = ++world.netid_counter;
+
+        // @note spawn and position the local avatar before sending any other avatars.
+        on::Spawn(*event.peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= DEVELOPER, true);
+        send_varlist(event.peer, {
+            "OnSetPos",
+            CL_Vec2f{pPeer->rest_pos.x, pPeer->rest_pos.y}
+        }, pPeer->netid);
+        on::SetClothing(*event.peer, *pPeer);
+
         peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&event, &pPeer, &world](ENetPeer *peer/*send to everyone in world*/) 
         {
             ::peer *pOthers = static_cast<::peer*>(peer->data); // @note everyone in world's peer.data
@@ -82,8 +100,9 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
             if (pOthers->user_id != pPeer->user_id)
             {
                 on::Spawn(*event.peer, pOthers->netid, pOthers->user_id, pOthers->pos, pOthers->display_growid, pOthers->country, pOthers->role, pOthers->role >= DEVELOPER, false);
+                on::SetClothing(*event.peer, *pOthers);
                 on::Spawn(*peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= DEVELOPER, false);
-                on::SetClothing(peer);
+                on::SetClothing(*peer, *pPeer);
                 on::ConsoleMessage(peer, std::format("`5<{} entered, `w{}`` others here>``", pPeer->display_growid, world.visitors));
                 send_varlist(peer, {
                     "OnTalkBubble",
@@ -93,14 +112,8 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
                 });
             }
         });
-        on::Spawn(*event.peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= DEVELOPER, true);
 
         if (pPeer->billboard.id != 0) on::BillboardChange(event); // @note don't waste memory if billboard is empty.
-
-        send_varlist(event.peer, {
-            "OnSetPos", 
-            CL_Vec2f{pPeer->rest_pos.x, pPeer->rest_pos.y}
-        }, pPeer->netid);
 
         on::ConsoleMessage(event.peer, 
             std::format(
@@ -110,7 +123,6 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
         );
         world_lock_message(event, world);
         ++world.visitors;
-        on::SetClothing(event.peer);
         on::CountryState(event);
 
         send_varlist(event.peer, {

@@ -12,9 +12,10 @@ void action::wrench(ENetEvent& event, const std::string& header)
     auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
     if (world == worlds.end()) return; // @note peer was not in a world, therefore nothing to exit from.
 
-    if ((pipes[3ull] == "netid" && !pipes[4ull].empty()/*empty netid*/))
+    const std::string netid_value = ::hPipe{header}["netid"];
+    if (!netid_value.empty())
     {
-        const short netid = atoi(pipes[4ull].c_str());
+        const short netid = atoi(netid_value.c_str());
         peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&event, &world, pPeer, netid](ENetPeer *peer) 
         {
             ::peer *pOthers = static_cast<::peer*>(peer->data);
@@ -24,10 +25,26 @@ void action::wrench(ENetEvent& event, const std::string& header)
                 /* wrench yourself */
                 if (pOthers->user_id == pPeer->user_id)
                 {
-                    bool access_offer = false;
-                    for (int nid : world->access_offer)
-                        if (nid == pPeer->netid) access_offer = true;
-                        
+                    std::string offered_lock{};
+                    if (std::ranges::find(world->access_offers, pPeer->user_id) != world->access_offers.end())
+                    {
+                        const int lock_index = world->world_lock_index();
+                        if (lock_index >= 0) offered_lock = id_to_item(world->blocks[lock_index].fg).raw_name;
+                    }
+                    if (offered_lock.empty())
+                    {
+                        for (const ::tile_lock &lock : world->tile_locks)
+                        {
+                            if (std::ranges::find(lock.offers, pPeer->user_id) == lock.offers.end()) continue;
+                            const int lock_index = lock.pos.y_int() * 100 + lock.pos.x_int();
+                            if (lock_index >= 0 && lock_index < static_cast<int>(world->blocks.size()))
+                            {
+                                offered_lock = id_to_item(world->blocks[lock_index].fg).raw_name;
+                                break;
+                            }
+                        }
+                    }
+
                     send_varlist(event.peer, {
                         "OnDialogRequest",
                         ::create_dialog()
@@ -37,7 +54,7 @@ void action::wrench(ENetEvent& event, const std::string& header)
                             .add_player_info(pOthers->display_growid, std::to_string(lvl), pOthers->level.back(), 50 * (lvl * lvl + 2))
                             .add_spacer("small")
                             .add_spacer("small")
-                            .add_button("acceptlock", (access_offer) ? "`2Accept Access on World Lock``" : "")
+                            .add_button("acceptlock", (!offered_lock.empty()) ? std::format("`2Accept Access on {}``", offered_lock) : "")
                             .add_button("renew_pvp_license", "Get Card Battle License")
                             .add_spacer("small")
                             .set_custom_spacing(5, 10)

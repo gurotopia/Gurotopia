@@ -3,6 +3,7 @@
 enum wstate3 : u_char
 {
     S_RIGHT   = 0x00,
+    S_TILE_LOCKED = 0x02,
     S_LOCKED  = 0x10,
     S_LEFT    = 0x20,
     S_SPLICED = 0x1d, // @todo understand the percise flags.
@@ -31,8 +32,12 @@ enum wstate4 : u_char
 
 enum lock_state : u_char
 {
+    AREA_LOCK = 0x01,
     DISABLE_MUSIC = 0x10,
     DISABLE_MUSIC_RENDER = 0x20,
+    IGNORE_EMPTY_AIR = 0x20,
+    ONLY_BUILDING = 0x40,
+    RESTRICT_ADMINS = 0x80,
     RAINBOWS = 0x80
 };
 
@@ -53,6 +58,7 @@ struct block
     void reset();
 
     ::blob to_blob() const;
+    ::blob to_packet_blob() const;
 };
 #define cord(x,y) (y * 100 + x)
 
@@ -128,6 +134,27 @@ struct object
     ::blob to_blob() const;
 };
 
+struct tile_lock
+{
+    tile_lock(::pos _pos = {0, 0}, int _owner = 0) :
+        pos(_pos), owner(_owner) {}
+
+    ::pos pos{};
+    int owner{};
+
+    std::vector<int> access{};  // @note {user_id} accounts with access
+    std::vector<int> offers{};  // @note {user_id} accounts with a pending offer
+    std::vector<int> tiles{};   // @note block indices covered by this lock
+
+    u_char flags{};
+    bool ignore_empty_air{};
+    bool air_only{};
+    bool builder_only{};
+    bool restrict_admins{};
+    u_int entry_level{1};
+    u_int world_timer{};
+};
+
 class world 
 {
 public:
@@ -150,16 +177,20 @@ public:
 
     int owner{ 00 }; // @note owner of world using peer's user id.
     std::vector<int> access{}; // @note {user_id} @credit https://www.growtopiagame.com/forums/member/440629-yeldyt
-    std::vector<int> access_offer{}; // @note {net_id} list of peers who still need accept the access offer
+    std::vector<int> access_offers{}; // @note {user_id} pending offers for the world lock
 
     bool is_public{}; // @note checks if world is public to break/place
     u_char lock_state{0x00}; // @note uses lock_state::
-    u_char minimum_entry_level{1}; // @note minimal level required to enter a world
+    u_int minimum_entry_level{1}; // @note minimal level required to enter a world
+    int tempo{100}; // @note music BPM
+    u_int world_timer{0}; // @note world timer in minutes
 
     u_char visitors{}; // @note the current number of peers in a world, excluding invisable peers
     u_char netid_counter{}; // @note a number that only increases, this value resets during ~world()
 
     std::vector<::block> blocks; // @note all blocks, size of 1D meaning (6000) instead of 2D (100, 60)
+    std::vector<::tile_lock> tile_locks{}; // @note range locks (small/big/huge/builder)
+    std::vector<int> tile_lock_map{}; // @note tile index -> lock tile index + 1 (0 = not area-locked)
     u_int last_object_uid{0};
     std::vector<::object> objects{};
     std::vector<::door> doors{};
@@ -169,10 +200,48 @@ public:
 
     ::pos spawn{}; // @note position of main door
     ::pos weather{};
+    int weather_id{0};
+    bool dirty{false};
+
+    ::tile_lock *tile_lock_at(const ::pos &pos);
+    const ::tile_lock *tile_lock_at(const ::pos &pos) const;
+    ::tile_lock *tile_lock_covering(const ::pos &pos);
+    const ::tile_lock *tile_lock_covering(const ::pos &pos) const;
+    bool is_locked_tile(const ::pos &pos) const;
+    int  tile_owner_id(const ::pos &pos) const;
+    bool tile_is_public(const ::pos &pos) const;
+    void mark_block_locked(const ::pos &pos, ::block &block) const;
+    bool has_access(int user_id, const ::pos &pos, int role = 0) const;
+    bool can_break(int user_id, const ::pos &pos, int role = 0) const;
+    bool can_place(int user_id, const ::pos &pos, int role = 0) const;
+    bool has_any_access(int user_id) const;
+    bool has_other_locks(int user_id) const;
+    bool can_place_lock(int user_id, const ::pos &pos, int role = 0) const;
+    bool can_place_world_lock(int user_id, const ::pos &pos, int role = 0) const;
+    bool has_world_lock_block() const;
+    int  world_lock_index() const;
+
+    bool has_pending_offer(int user_id) const;
+    bool accept_access_offers(int user_id);
+    void remove_access_offers(int user_id);
+
+    bool apply_tile_lock(::tile_lock &lock, int item_id, std::vector<int> *cleared = nullptr);
+    std::vector<int> clear_tile_lock_area(::tile_lock &lock);
+    bool remove_tile_lock(const ::pos &pos);
+    void clear_world_lock();
+    void refresh_tile_lock_map();
+
+    void save();
 
     ::blob serialize();
 };
 extern std::vector<world> worlds;
+inline constexpr std::size_t MAX_WORLD_OBJECTS = 400;
+
+extern void autosave_dirty_state(bool force = false);
+
+extern void send_lock_packet(ENetPeer *peer, int owner, int item_id, const ::pos &pos, const std::vector<int> &tiles);
+extern void broadcast_lock_packet(const ::world &world, int owner, int item_id, const ::pos &pos, const std::vector<int> &tiles);
 
 extern void send_gameMessage(ENetPeer *peer, ::gameMessage gameMessage) ;
 
@@ -197,6 +266,7 @@ extern int  add_object(ENetEvent& event, ::slot slot, const ::pos &pos, ::world 
 extern void add_drop(ENetEvent &event, ::slot im, ::pos pos, ::world &world);
 
 extern void send_tile_update(ENetEvent &event, gamePacket s, ::block &b, ::world &world);
+extern void broadcast_tile_update(::world &world, gamePacket s, ::block &b);
 
 /*
 * @param speed actually just the particle color & visual, not the speed.

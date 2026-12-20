@@ -95,6 +95,8 @@ void peer::mysql_select_all(bool by_user_id)
     this->wl_storage = this->mysql_select<signed>("wl_storage", "", by_user_id);
     this->level[0]   = this->mysql_select<signed>("level", "", by_user_id);
     this->level[1]   = this->mysql_select<signed>("xp", "", by_user_id);
+    const u_int saved_skin = this->mysql_select<unsigned>("skin_color", "", by_user_id);
+    if (saved_skin != 0u) this->skin_color = saved_skin;
     auto inventory   = this->mysql_select<::blob>("inventory", "", by_user_id);
 
     if (inventory.size() >= sizeof(int)/*slot_size*/ + sizeof(short)/*size*/)
@@ -138,20 +140,22 @@ void peer::mysql_update_all()
 {
     if (this->growid.empty()) return;
 
-    ::hStmt hStmt{ "UPDATE peer SET inventory = ?, gems = ?, level = ?, xp = ?, wl_storage = ? WHERE growid = ?" };
+    ::hStmt hStmt{ "UPDATE peer SET inventory = ?, gems = ?, level = ?, xp = ?, wl_storage = ?, skin_color = ? WHERE growid = ?" };
     const ::blob inventory = this->serialize_inventory();
     const int level_value = this->level[0], xp_value = this->level[1];
 
-    MYSQL_BIND params[6] = {
+    MYSQL_BIND params[7] = {
         make_bind_in(inventory),
         make_bind_in(this->gems),
         make_bind_in(level_value),
         make_bind_in(xp_value),
         make_bind_in(this->wl_storage),
+        make_bind_in(this->skin_color),
         make_bind_in(this->growid)
     };
     hStmt.bind_param(params);
     hStmt.execute();
+    this->dirty = false;
 }
 
 bool peer::load(const std::string &growid, const std::string password)
@@ -198,7 +202,8 @@ bool peer::create_account(const std::string &growid, const std::string &password
 
 peer::~peer()
 {
-    this->mysql_update_all();
+    if (this->logged_in && !this->displaced)
+        this->mysql_update_all();
 }
 
 u_short peer::emplace(::slot slot) 
@@ -208,7 +213,9 @@ u_short peer::emplace(::slot slot)
     if (it != this->slots.end()) 
     {
         const u_short excess = std::max(0, (it->count + slot.count) - 200);
-        it->count = std::min(it->count + slot.count, 200);
+        const short next_count = std::min(it->count + slot.count, 200);
+        if (next_count != it->count) this->dirty = true;
+        it->count = next_count;
         if (it->count == 0)
         {
             const ::item &item = id_to_item(it->id);
@@ -217,6 +224,7 @@ u_short peer::emplace(::slot slot)
         return excess;
     }
     this->slots.emplace_back(std::move(slot)); // @note no such item in inventory, so we create a new entry.
+    this->dirty = true;
     return 0;
 }
 
@@ -231,6 +239,8 @@ u_short peer::have_slot(::slot slot)
 
 void peer::add_xp(ENetEvent &event, u_short value) 
 {
+    if (value == 0) return;
+    this->dirty = true;
     u_short &lvl = this->level.front();
     u_short &xp = this->level.back() += value; // @note factor the new xp amount
 
@@ -249,11 +259,20 @@ void peer::add_xp(ENetEvent &event, u_short value)
         }
         if (lvl == 125) on::CountryState(event);
         send_varlist(event.peer, { "OnPlayerLeveledUp", (unsigned)lvl });
-        send_varlist(event.peer, { "OnParticleEffect", 46u, CL_Vec2f{this->pos.x + 16.0f, this->pos.y + 16.0f}, 0.0f, 0.0f });
 
-        std::string message = std::format("{} is now level {}!", this->display_growid, lvl);
-        send_varlist(event.peer, { "OnTalkBubble", this->netid, message, 0u });
-        on::ConsoleMessage(event.peer, message);
+        const std::string message = std::format("{} is now level {}!", this->display_growid, lvl);
+        auto send_level_up = [this, &message](ENetPeer *target)
+        {
+            send_varlist(target, { "OnParticleEffect", 46u, CL_Vec2f{this->pos.x + 16.0f, this->pos.y + 16.0f}, 0.0f, 0.0f });
+            send_varlist(target, { "OnTalkBubble", this->netid, message, 0u });
+            on::ConsoleMessage(target, message);
+        };
+
+        const std::string &world_name = this->recent_worlds.back();
+        if (!world_name.empty())
+            peers(world_name, PeerSearch::WORLD, send_level_up);
+        else
+            send_level_up(event.peer);
     }
 }
 

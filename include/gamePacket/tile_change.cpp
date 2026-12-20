@@ -18,15 +18,145 @@
 
 #include <algorithm>
 
+namespace
+{
+    std::string username_of(int user_id)
+    {
+        if (user_id <= 0) return "DeletedUser";
+
+        ::peer offline{};
+        offline.user_id = user_id;
+        std::string name = offline.mysql_select<std::string>("growid", "", true);
+        return name.empty() ? "DeletedUser" : name;
+    }
+
+    std::string build_lock_edit_dialog(const ::world &world, const ::pos &pos, const ::block &block, const ::item &item)
+    {
+        std::string d = "set_default_color|`o\n";
+        d += std::format("add_label_with_icon|big|`wEdit {}``|left|{}|\n", item.raw_name, item.id);
+        d += "add_popup_name|LockEdit|\n";
+        d += "add_label|small|`wAccess list:``|left\n";
+        d += std::format("embed_data|tilex|{}\n", pos.x_int());
+        d += std::format("embed_data|tiley|{}\n", pos.y_int());
+        d += "add_spacer|small|\n";
+
+        const bool is_world_lock = !is_tile_lock(block.fg);
+        const ::tile_lock *lock = (is_world_lock) ? nullptr : world.tile_lock_at(pos);
+        static const std::vector<int> empty_access{};
+        const std::vector<int> &access = (is_world_lock) ? world.access : (lock) ? lock->access : empty_access;
+
+        if (access.empty())
+        {
+            d += "add_label|small|Currently, you're the only one with access.``|left\n";
+        }
+        else
+        {
+            for (int user_id : access)
+                d += std::format("add_checkbox|LockAdmin#{}|{}|1|\n", user_id, username_of(user_id));
+        }
+
+        d += "add_spacer|small|\n";
+        d += "add_player_picker|NewAdminNetID|`wAdd``|\n";
+
+        if (is_world_lock)
+        {
+            d += std::format("add_checkbox|WorldPublic|Allow anyone to build and break|{}|\n", to_char(block.state[2] & S_PUBLIC));
+            d += std::format("add_checkbox|NoMusic|Disable custom music blocks|{}|\n", to_char(world.lock_state & DISABLE_MUSIC));
+            d += std::format("add_text_input|Tempo|Music Tempo|{}|3|\n", world.tempo);
+            d += std::format("add_checkbox|InvisibleMusic|Make custom music blocks invisible for other players|{}|\n", to_char(world.lock_state & DISABLE_MUSIC_RENDER));
+            d += "add_checkbox|SetAsHome|Set as Home World|0|\n";
+            d += std::format("add_text_input|EntryLevel|Minimum entry level|{}|3|\n", world.minimum_entry_level);
+            d += "add_smalltext|Set minimum world entry level.|\n";
+            d += std::format("add_text_input|WorldTimer|World timer (minutes)|{}|3|\n", world.world_timer);
+        }
+        else
+        {
+            const bool area_public = (block.state[2] & S_PUBLIC) != 0;
+            if (item.id == 4994/*builder*/)
+            {
+                d += std::format("add_checkbox|AreaPublic|Allow anyone to Build or Break|{}|\n", to_char(area_public));
+                d += "add_smalltext|This lock allows Building or Breaking.|\n";
+                d += "add_smalltext|(ONLY if \"Allow anyone to Build or Break\" is checked above)|\n";
+                d += "add_spacer|small|\n";
+                d += std::format("add_checkbox|BuildingOnly|Only Allow Building!|{}|\n", to_char(lock && lock->builder_only));
+                d += "add_smalltext|Leaving this box unchecked only allows Breaking.|\n";
+                d += "add_smalltext|People with lock access can both build and break unless you check the option below. The lock owner can always build and break.|\n";
+                d += std::format("add_checkbox|RestrictAdmins|Admins Are Limited|{}|\n", to_char(lock && lock->restrict_admins));
+            }
+            else
+            {
+                d += std::format("add_checkbox|AreaPublic|Allow anyone to build and break|{}|\n", to_char(area_public));
+            }
+            d += std::format("add_checkbox|IgnoreEmptyAir|Ignore empty air|{}|\n", to_char(lock && lock->ignore_empty_air));
+            d += std::format("add_checkbox|AirOnly|Lock air only|{}|\n", to_char(lock && lock->air_only));
+            d += "add_button|Reapply|Re-apply lock|noflags|0|0|\n";
+        }
+        d += "end_dialog|lock_edit|Cancel|OK|\n";
+        return d;
+    }
+
+    std::string build_remove_self_access_dialog(const ::world &world, const ::pos &pos, const ::block &block, int owner_id)
+    {
+        return std::format(
+            "set_default_color|`o\n"
+            "add_label_with_icon|big|`wEdit {}``|left|{}|\n"
+            "add_label|small|This lock is owned by ``{}``, but I have access on it.|\n"
+            "embed_data|tilex|{}\n"
+            "embed_data|tiley|{}\n"
+            "end_dialog|remove_self_access|Cancel|Remove My Access|\n",
+            id_to_item(block.fg).raw_name, block.fg, username_of(owner_id), pos.x_int(), pos.y_int()
+        );
+    }
+
+    void bubble(ENetEvent &event, const std::string &message, bool no_spam = true)
+    {
+        ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+        send_varlist(event.peer, { "OnTalkBubble", pPeer->netid, message, 0u, no_spam ? 1u : 0u });
+    }
+
+    void play_sfx(ENetEvent &event, const std::string &audio)
+    {
+        send_gameMessage(event.peer, {.message = std::format("action|play_sfx\nfile|{}\ndelayMS|0\n", audio)});
+    }
+
+    void play_positioned(ENetEvent &event, const std::string &audio)
+    {
+        ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+        peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&](ENetPeer *peer)
+        {
+            send_varlist(peer, { "OnPlayPositioned", audio }, pPeer->netid);
+        });
+    }
+
+    void remove_owned_world(::peer &peer, const std::string &world_name)
+    {
+        if (auto it = std::ranges::find(peer.my_worlds, world_name); it != peer.my_worlds.end())
+            *it = "";
+    }
+}
+
 void tile_change(ENetEvent& event, ::gamePacket gamePacket) 
 {
+    if (!event.peer || !event.peer->data) return;
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    if (pPeer->netid == 0) return;
+
+    if (!std::isfinite(gamePacket.punch.x) || !std::isfinite(gamePacket.punch.y)) return;
+    const int tx = gamePacket.punch.x_int();
+    const int ty = gamePacket.punch.y_int();
+    if (tx < 0 || tx >= 100 || ty < 0 || ty >= 60) return;
+
+    const ::pos peer_tile = pPeer->pos.by_32(true);
+    const int dx = std::abs(tx - peer_tile.x_int());
+    const int dy = std::abs(ty - peer_tile.y_int());
+    if (pPeer->role < MODERATOR && (dx > 6 || dy > 6)) return;
+
     try
     {
         auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
         if (world == worlds.end()) return;
 
-        ::block &block = world->blocks[cord(gamePacket.punch.x, gamePacket.punch.y)];
+        ::block &block = world->blocks[cord(tx, ty)];
 
         const ::item &item = id_to_item((gamePacket.id != 32 && gamePacket.id != 18) ? gamePacket.id : (block.fg != 0) ? block.fg : block.bg);
         if (item.id == 0) return;
@@ -38,12 +168,49 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 return; // @note avoid hitting the block
             }
 
-        if (!(item.cat & CAT_PUBLIC)) // @note if block is public skip validating if peer is owner or access
-            if ((world->owner && !world->is_public && !pPeer->role) &&
-                (pPeer->user_id != world->owner && std::ranges::find(world->access, pPeer->user_id) == world->access.end())) return;
+        if (gamePacket.id == 18) // @note punching/breaking a block
+        {
+            if (item.type == type::LOCK)
+            {
+                const int lock_owner = world->tile_owner_id(gamePacket.punch);
+                if (lock_owner != pPeer->user_id && !pPeer->role)
+                {
+                    std::string access_type = "`4No Access";
+                    if (world->has_access(pPeer->user_id, gamePacket.punch, 0))
+                        access_type = "`2Access Granted";
+                    else if (block.state[2] & S_PUBLIC)
+                        access_type = "`9Open To Public";
+
+                    bubble(event, std::format("{}'s `o{}`w. ({}`w)", username_of(lock_owner), item.raw_name, access_type), true);
+                    play_positioned(event, "audio/punch_locked.wav");
+                    return;
+                }
+            }
+            else if (!world->can_break(pPeer->user_id, gamePacket.punch, pPeer->role))
+            {
+                play_positioned(event, "audio/punch_locked.wav");
+                return;
+            }
+        }
+        else if (gamePacket.id == 32) // @note wrenching a block
+        {
+            if (item.type != type::LOCK && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
+            {
+                play_positioned(event, "audio/cant_place_tile.wav");
+                return;
+            }
+        }
+        else // @note placing a block
+        {
+            if (item.type != type::LOCK && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
+            {
+                bubble(event, std::format("`wThat area is owned by {}", username_of(world->tile_owner_id(gamePacket.punch))));
+                play_positioned(event, "audio/punch_locked.wav");
+                return;
+            }
+        }
 
         bool tile_update{};
-        bool lock_visuals{}; // @todo this looks sloppy
         
         if (gamePacket.id == 18) // @note punching a block
         {
@@ -123,17 +290,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 case type::STRONG: throw std::runtime_error("It's too strong to break.");
                 case type::MAIN_DOOR: throw std::runtime_error("(stand over and punch to use)");
                 case type::LOCK:
-                {
-                    if (is_tile_lock(item.id)) break; // @todo seperate area for 'range_lock'
-
-                    if (world->owner != pPeer->user_id)
-                    {
-                        ::peer owner{}; // @note offline "fake" peer, only used to read the owner's name
-                        owner.user_id = world->owner;
-                        throw std::runtime_error(std::format("`5[```w{}`` `$World Locked`` by `w{}```5]``", world->name, owner.mysql_select<std::string>("growid", "", true)));
-                    }
                     break;
-                }
                 case type::PROVIDER:
                 {
                     //if (ticks() - block.tick >= item.tick)
@@ -195,16 +352,28 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 }
                 case type::WEATHER_MACHINE:
                 {
-                    ::block &weather_machine = world->blocks[cord(world->weather.x, world->weather.y)];
-
-                    if (!(block.state[2] & S_TOGGLE) && !(weather_machine.state[2] & S_TOGGLE)) weather_machine.state[2] &= ~S_TOGGLE; // @note so we can avoid the upcoming ^= if the weather machine is already toggled
-                    block.state[2] ^= S_TOGGLE; // @note if punched twice it can detoggle that is why we use ^= not |=
-                    
-                    world->weather = gamePacket.punch;
-                    
-                    peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [block, item](ENetPeer *peer)
+                    if (world->weather != gamePacket.punch && world->weather.x >= 0 && world->weather.y >= 0)
                     {
-                        send_varlist(peer, { "OnSetCurrentWeather", (block.state[2] & S_TOGGLE) ? get_weather_id(item.id) : 0 });
+                        const std::size_t prev_index = static_cast<std::size_t>(cord(world->weather.x_int(), world->weather.y_int()));
+                        if (prev_index < world->blocks.size())
+                        {
+                            ::block &weather_machine = world->blocks[prev_index];
+                            if ((weather_machine.state[2] & S_TOGGLE) && id_to_item(weather_machine.fg).type == type::WEATHER_MACHINE)
+                            {
+                                weather_machine.state[2] &= ~S_TOGGLE;
+                                send_tile_update(event, ::gamePacket{ .id = weather_machine.fg, .punch = world->weather }, weather_machine, *world);
+                            }
+                        }
+                    }
+                    block.state[2] ^= S_TOGGLE; // @note if punched twice it can detoggle that is why we use ^= not |=
+
+                    world->weather = gamePacket.punch;
+                    world->weather_id = (block.state[2] & S_TOGGLE) ? get_weather_id(item.id) : 0;
+                    world->dirty = true;
+
+                    peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [world](ENetPeer *peer)
+                    {
+                        send_varlist(peer, { "OnSetCurrentWeather", world->weather_id });
                     });
                     break;
                 }
@@ -213,6 +382,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 case type::CHEST:
                 {
                     block.state[2] ^= S_TOGGLE;
+                    world->dirty = true;
                     break;
                 }
                 case type::RANDOM:
@@ -235,10 +405,64 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
             if (block.hits[0] >= item.hits) block.fg = 0, block.hits[0] = 0;
             else if (block.hits[1] >= item.hits) block.bg = 0, block.hits[1] = 0;
             else return;
+            world->dirty = true;
             
             /* @todo update these changes with tile_update() */
+            block.state[0] = 0;
+            block.state[1] = 0;
             block.state[2] = 0x00; // @note reset tile direction
             block.state[3] &= ~S_VANISH; // @note remove paint
+
+            if (item.type == type::LOCK)
+            {
+                if (is_tile_lock(item.id))
+                {
+                    if (const ::tile_lock *lock = world->tile_lock_at(gamePacket.punch))
+                    {
+                        std::vector<int> cleared = lock->tiles;
+                        world->remove_tile_lock(gamePacket.punch);
+                        for (int index : cleared)
+                        {
+                            if (index < 0 || index >= static_cast<int>(world->blocks.size())) continue;
+                            ::block &cleared_block = world->blocks[index];
+                            broadcast_tile_update(*world, ::gamePacket{
+                                .id = cleared_block.fg,
+                                .punch = {index % 100, index / 100}
+                            }, cleared_block);
+                        }
+                    }
+                }
+                else
+                {
+                    const int old_owner = world->owner;
+                    const std::vector<int> old_access = world->access;
+                    world->clear_world_lock();
+
+                    if (pPeer->user_id == old_owner)
+                    {
+                        pPeer->display_growid = std::format("`w{}``", pPeer->growid);
+                        on::NameChanged(event);
+                    }
+                    remove_owned_world(*pPeer, world->name);
+
+                    peers(world->name, PeerSearch::WORLD, [&world, &old_access, old_owner](ENetPeer *peer)
+                    {
+                        ::peer *pOthers = static_cast<::peer*>(peer->data);
+                        on::ConsoleMessage(peer, std::format("`5[```w{}`` has had its `$World Lock`` removed!`5]``", world->name));
+
+                        if (pOthers->user_id == old_owner ||
+                            std::ranges::find(old_access, pOthers->user_id) != old_access.end())
+                        {
+                            pOthers->display_growid = std::format("`w{}``", pOthers->growid);
+                            send_varlist(peer, { "OnNameChanged", pOthers->display_growid }, pOthers->netid);
+                        }
+                    });
+                }
+                world->save();
+                tile_update = true;
+            }
+
+            world->mark_block_locked(gamePacket.punch, block);
             
             if (item.id == 392/*Heartstone*/ || item.id == 3402/*GBC*/ || item.id == 9350/*Super GBC*/)
             {
@@ -269,14 +493,6 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 }
                 if (++pPeer->gbc_pity % 100 == 0) modify_item_inventory(event, ::slot{9350, 1});
             }
-            else if (item.type == type::LOCK && !is_tile_lock(item.id))
-            {
-                pPeer->display_growid = std::format("`w{}``", pPeer->growid);
-                on::NameChanged(event);
-                
-                world->owner = 0; // @todo have a seperate thing for 'range_lock'
-            }
-
             if (item.cat == CAT_RETURN)
             {
                 int uid = add_object(event, ::slot(item.id, 1), gamePacket.pos, *world);
@@ -354,6 +570,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 case 1404: // @note Door Mover
                 {
                     if (!door_mover(*world, gamePacket.punch)) throw std::runtime_error("There's no room to put the door there! You need 2 empty spaces vertically.");
+                    world->dirty = true;
 
                     std::string remember_name = world->name;
                     peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&](ENetPeer *peer) 
@@ -517,40 +734,29 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
             {
                 case type::LOCK:
                 {
-                    if (is_tile_lock(item.id)) break; // @todo seperate area for 'range_lock'
-
-                    if (pPeer->user_id == world->owner)
+                    const int lock_owner = world->tile_owner_id(gamePacket.punch);
+                    if (lock_owner != pPeer->user_id && !pPeer->role)
                     {
-                        send_varlist(event.peer, {
-                            "OnDialogRequest",
-                            std::format(
-                                "set_default_color|`o\n"
-                                "add_label_with_icon|big|`wEdit {}``|left|{}|\n"
-                                "add_popup_name|LockEdit|\n"
-                                "add_label|small|`wAccess list:``|left\n"
-                                "embed_data|tilex|{}\n"
-                                "embed_data|tiley|{}\n"
-                                "add_spacer|small|\n"
-                                "add_label|small|Currently, you're the only one with access.``|left\n"
-                                "add_spacer|small|\n"
-                                "add_player_picker|playerNetID|`wAdd``|\n"
-                                "add_checkbox|checkbox_public|Allow anyone to Build and Break|{}\n"
-                                "add_checkbox|checkbox_disable_music|Disable Custom Music Blocks|{}\n"
-                                "add_text_input|tempo|Music BPM|100|3|\n"
-                                "add_checkbox|checkbox_disable_music_render|Make Custom Music Blocks invisible|0\n"
-                                //"add_smalltext|Your current home world is: JOLEIT|left|\n"           // @todo only show when peer has a set home world.
-                                "add_checkbox|checkbox_set_as_home_world|Set as Home World|0|\n"
-                                "add_text_input|minimum_entry_level|World Level: |{}|3|\n"
-                                "add_smalltext|Set minimum world entry level.|\n"
-                                "add_button|sessionlength_dialog|`wSet World Timer``|noflags|0|0|\n"
-                                "add_button|changecat|`wCategory: None``|noflags|0|0|\n"
-                                "add_button|getKey|Get World Key|noflags|0|0|\n"
-                                "end_dialog|lock_edit|Cancel|OK|\n",
-                                item.raw_name, item.id, gamePacket.punch.x, gamePacket.punch.y, to_char(world->is_public), (world->lock_state & DISABLE_MUSIC) ? "1" : "0", world->minimum_entry_level
-                            )
-                        });
+                        if (world->has_access(pPeer->user_id, gamePacket.punch, 0))
+                        {
+                            send_varlist(event.peer, {
+                                "OnDialogRequest",
+                                build_remove_self_access_dialog(*world, gamePacket.punch, block, lock_owner)
+                            });
+                        }
+                        else
+                        {
+                            play_sfx(event, "audio/cant_place_tile.wav");
+                            bubble(event, "`wI'm `4unable`w to pick the lock!", false);
+                        }
+                        return;
                     }
-                    break;
+
+                    send_varlist(event.peer, {
+                        "OnDialogRequest",
+                        build_lock_edit_dialog(*world, gamePacket.punch, block, item)
+                    });
+                    return;
                 }
                 case type::DOOR:
                 case type::PORTAL:
@@ -714,29 +920,119 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 }
                 case type::LOCK:
                 {
-                    if (is_tile_lock(item.id)) break; // @note seperate area for 'range_lock'
+                    const ::pos pos = gamePacket.punch;
+                    const int tile_index = cord(pos.x_int(), pos.y_int());
+                    const bool world_lock = !is_tile_lock(item.id);
 
-                    if (!world->owner)
+                    // @note Nomikai never echoes a TILE_CHANGE packet for locks.
+                    if (tile_index == 0)
                     {
+                        bubble(event, "For some reason, a lock can't be placed here. I wonder why..");
+                        play_positioned(event, "audio/punch_locked.wav");
+                        return;
+                    }
+
+                    if (world_lock)
+                    {
+                        if (world->owner == pPeer->user_id && world->world_lock_index() >= 0)
+                        {
+                            bubble(event, "Only one `$World Lock`` can be placed in a world, you'd have to remove the other one first.");
+                            play_positioned(event, "audio/punch_locked.wav");
+                            return;
+                        }
+
+                        const int tile_owner = world->tile_owner_id(pos);
+                        if (world->can_place(pPeer->user_id, pos, pPeer->role) &&
+                            ((world->owner > 0 && world->owner != pPeer->user_id) ||
+                             (tile_owner > 0 && tile_owner != pPeer->user_id)))
+                        {
+                            bubble(event, std::format("`w{}`w allows public building here but no locks!", username_of(world->owner)));
+                            play_positioned(event, "audio/punch_locked.wav");
+                            return;
+                        }
+
+                        if (!world->can_place(pPeer->user_id, pos, pPeer->role))
+                        {
+                            bubble(event, std::format("`wThat area is owned by {}", username_of(world->owner)));
+                            play_positioned(event, "audio/punch_locked.wav");
+                            return;
+                        }
+
+                        if (world->has_other_locks(pPeer->user_id))
+                        {
+                            bubble(event, std::format(
+                                "`wYour `${}`` can't be placed in this world unless everyone else's locks are removed.",
+                                item.raw_name));
+                            play_positioned(event, "audio/punch_locked.wav");
+                            return;
+                        }
+
+                        world->clear_world_lock();
                         world->owner = pPeer->user_id;
-                        lock_visuals = true;
+
+                        block.state[0] = 0;
+                        block.state[1] = 0;
+                        block.state[2] = (pPeer->facing_left) ? S_LEFT : S_RIGHT;
+                        block.fg = item.id;
 
                         pPeer->display_growid = std::format("`2{}``", pPeer->growid);
                         on::NameChanged(event);
-                        if (std::ranges::find(pPeer->my_worlds, world->name) == pPeer->my_worlds.end()) 
+                        if (std::ranges::find(pPeer->my_worlds, world->name) == pPeer->my_worlds.end())
                         {
                             std::ranges::rotate(pPeer->my_worlds, pPeer->my_worlds.begin() + 1);
                             pPeer->my_worlds.back() = world->name;
                         }
+
                         std::string placed_message = std::format("`5[```w{}`` has been `$World Locked`` by {}`5]``", world->name, pPeer->growid);
-                        peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&event, &pPeer, placed_message](ENetPeer *peer) 
+                        peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&event, &pPeer, placed_message](ENetPeer *peer)
                         {
                             send_varlist(peer, { "OnTalkBubble", pPeer->netid, placed_message });
                             on::ConsoleMessage(peer, placed_message);
                         });
+                        play_positioned(event, "audio/use_lock.wav");
                     }
-                    else throw std::runtime_error("Only one `$World Lock`` can be placed in a world, you'd have to remove the other one first.");
-                    break;
+                    else
+                    {
+                        const int tile_owner = world->tile_owner_id(pos);
+                        if (world->can_place(pPeer->user_id, pos, pPeer->role) &&
+                            ((world->owner > 0 && world->owner != pPeer->user_id) ||
+                             (tile_owner > 0 && tile_owner != pPeer->user_id)))
+                        {
+                            bubble(event, std::format("`w{}`w allows public building here but no locks!", username_of(tile_owner)));
+                            play_positioned(event, "audio/punch_locked.wav");
+                            return;
+                        }
+
+                        if (!world->can_place(pPeer->user_id, pos, pPeer->role))
+                        {
+                            bubble(event, std::format("`wThat area is owned by {}", username_of(tile_owner)));
+                            play_positioned(event, "audio/punch_locked.wav");
+                            return;
+                        }
+
+                        ::tile_lock &lock = world->tile_locks.emplace_back(pos, pPeer->user_id);
+                        block.state[0] = 0;
+                        block.state[1] = 0;
+                        block.state[2] = (pPeer->facing_left) ? S_LEFT : S_RIGHT;
+                        block.fg = item.id;
+
+                        std::vector<int> cleared{};
+                        const bool completed = world->apply_tile_lock(lock, item.id, &cleared);
+
+                        bubble(event, "Area Locked.");
+                        play_positioned(event, "audio/use_lock.wav");
+                        if (completed)
+                            broadcast_lock_packet(*world, lock.owner, item.id, pos, lock.tiles);
+                    }
+
+                    world->mark_block_locked(pos, block);
+                    modify_item_inventory(event, ::slot(item.id, -1));
+                    broadcast_tile_update(*world, ::gamePacket{
+                        .id = block.fg,
+                        .punch = pos
+                    }, block);
+                    world->save();
+                    return;
                 }
                 case type::SEED:
                 {
@@ -759,24 +1055,15 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
             }
             block.state[2] |= (pPeer->facing_left) ? S_LEFT : S_RIGHT;
             (item.type == type::BACKGROUND) ? block.bg = gamePacket.id : block.fg = gamePacket.id;
-            pPeer->emplace(::slot(item.id, -1));
+            world->mark_block_locked(gamePacket.punch, block);
+            world->dirty = true;
+            modify_item_inventory(event, ::slot(item.id, -1));
         }
         gamePacket.netid = pPeer->netid; // @todo sometimes rgt has this as 0
         send_gamePacket(*event.peer, gamePacket); // finished.
-        if (tile_update) 
+        if (tile_update || (block.state[2] & S_TILE_LOCKED))
         {
             send_tile_update(event, std::move(gamePacket), block, *world);
-        }
-        if (lock_visuals) 
-        {
-            ::gamePacket copy_gamePacket = {
-                .type = 0x0f, // @note PACKET_SEND_LOCK
-                .netid = world->owner, 
-                .state = (int)gamePacketState::EXTENDED, 
-                .id = gamePacket.id,
-                .punch = gamePacket.punch
-            };
-            send_gamePacket(*event.peer, copy_gamePacket);
         }
     }
     catch (const std::exception& exc)

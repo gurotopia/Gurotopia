@@ -2,11 +2,19 @@
 
 #include "action/respawn.hpp"
 
+#include <cmath>
+
 #include "movement.hpp"
 
 void movement(ENetEvent& event, ::gamePacket gamePacket) 
 {
+    if (!event.peer || !event.peer->data) return;
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    if (pPeer->netid == 0) return;
+
+    if (!std::isfinite(gamePacket.pos.x) || !std::isfinite(gamePacket.pos.y) ||
+        gamePacket.pos.x < 0.0f || gamePacket.pos.x >= 100.0f * 32.0f ||
+        gamePacket.pos.y < 0.0f || gamePacket.pos.y >= 60.0f * 32.0f) return;
     
     pPeer->pos = gamePacket.pos;
     pPeer->facing_left = gamePacket.state & (int)gamePacketState::MOVE_LEFT;

@@ -6,15 +6,15 @@ void gateway_edit(ENetEvent& event, const ::hPipe &hPipe)
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
 
-    const short tilex = atoi(hPipe["tilex"].c_str());
-    const short tiley = atoi(hPipe["tiley"].c_str());
+    const int tilex = atoi(hPipe["tilex"].c_str());
+    const int tiley = atoi(hPipe["tiley"].c_str());
+    if (tilex < 0 || tilex >= 100 || tiley < 0 || tiley >= 60) return;
 
     auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
     if (world == worlds.end()) return;
 
-    if (cord(tilex, tiley) >= world->blocks.size()) return;
-    if (world->owner != 0 && world->owner != pPeer->user_id && 
-        std::ranges::find(world->access, pPeer->user_id) == world->access.end()) return; // @note same rule as building here
+    if (cord(tilex, tiley) >= static_cast<int>(world->blocks.size())) return;
+    if (!world->can_place(pPeer->user_id, ::pos{tilex, tiley}, pPeer->role)) return; // @note same rule as building here
 
     block &block = world->blocks[cord(tilex, tiley)];
 
@@ -56,6 +56,7 @@ void gateway_edit(ENetEvent& event, const ::hPipe &hPipe)
         block.state[2] |= atoi(hPipe["checkbox_public"].c_str()) ? S_PUBLIC : S_LOCKED;
     }
 
+    world->dirty = true;
     send_tile_update(event, {
         .id = block.fg,
         .punch = { tilex, tiley }

@@ -59,6 +59,12 @@ function Set-LoginUrl {
 }
 
 function Install-GuroLogin {
+    $exe = Join-Path $Root 'guro-login.exe'
+    if (Test-Path -LiteralPath $exe) {
+        Write-Host "Using existing GuroLogin at $exe (delete it to re-download)." -ForegroundColor Green
+        return
+    }
+
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     } catch {
@@ -97,7 +103,6 @@ function Install-GuroLogin {
         }
     }
 
-    $exe = Join-Path $Root 'guro-login.exe'
     if (-not (Test-Path -LiteralPath $exe)) {
         throw "GuroLogin extraction failed: guro-login.exe was not found."
     }

@@ -96,6 +96,9 @@ public:
     std::string growid{""}, password{""};
     std::time_t created_at{}; // @note when inserted in SQL (account age)
     u_char role{};
+    bool logged_in{}; // @note true once the peer has completed game logon.
+    bool displaced{}; // @note true when another login took over this account; state was already saved.
+    bool kicked_existing{}; // @note true when this login kicked an older session.
     std::array<float, 10ull> clothing{}; // @note peer's clothing {id, clothing::}
     u_char punch_effect{}; // @note last equipped clothing that has a effect. supporting 0-255 effects.
 
@@ -154,9 +157,17 @@ public:
     u_short fires_removed{};
     u_short gbc_pity{}; // @note GBC pity; for each 100 will receive super GBC
 
+    u_int rl_pkt_sec{0};
+    u_short rl_pkt_count{0};
+    u_short rl_pkt_strikes{0};
+    u_int rl_dlg_sec{0};
+    u_short rl_dlg_count{0};
+
     /* @todo move outside */
     std::vector<::slot> trade_offers{};
     bool trade_accepted = false;
+
+    bool dirty{false};
 };
 
 extern ENetHost* host;

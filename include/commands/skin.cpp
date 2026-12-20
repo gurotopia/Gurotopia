@@ -11,8 +11,10 @@ void skin(ENetEvent& event, const std::string_view text)
 
     try
     {
-        pPeer->skin_color = (u_int)stoul(id);
+        pPeer->skin_color = static_cast<u_int>(stoul(id));
         on::SetClothing(event.peer);
+        on::ChangeSkin(event.peer);
+        if (!pPeer->growid.empty()) pPeer->mysql_update("skin_color", pPeer->skin_color);
     }
     catch (const std::logic_error &le) {} // @note std::invalid_argument std::out_of_range
 }

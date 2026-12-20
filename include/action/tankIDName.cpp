@@ -1,8 +1,46 @@
 #include "pch.hpp"
 
+#include <cctype>
+
 #include "automate/holiday.hpp"
 
 #include "tankIDName.hpp"
+
+namespace
+{
+    bool same_account(const ::peer &left, const ::peer &right)
+    {
+        if (left.user_id > 0 && right.user_id > 0) return left.user_id == right.user_id;
+        if (left.growid.empty() || right.growid.empty() || left.growid.size() != right.growid.size()) return false;
+
+        for (std::size_t i = 0; i < left.growid.size(); ++i)
+        {
+            if (std::tolower(static_cast<unsigned char>(left.growid[i])) !=
+                std::tolower(static_cast<unsigned char>(right.growid[i]))) return false;
+        }
+        return true;
+    }
+
+    bool disconnect_existing_sessions(ENetPeer *current, const ::peer &account)
+    {
+        bool displaced = false;
+        peers("", PeerSearch::EVERYONE, [current, &account, &displaced](ENetPeer *peer)
+        {
+            if (peer == current) return;
+
+            ::peer *pOthers = static_cast<::peer*>(peer->data);
+            if (pOthers == nullptr || !pOthers->logged_in || pOthers->displaced) return;
+            if (!same_account(*pOthers, account)) return;
+
+            pOthers->mysql_update_all(); // @note flush the previous session before the new one reloads.
+            pOthers->displaced = true;
+
+            enet_peer_disconnect_later(peer, 0);
+            displaced = true;
+        });
+        return displaced;
+    }
+}
 
 /* GameLogicComponent::OnInitialLogonAccepted(VariantList*) */
 
@@ -48,6 +86,17 @@ void action::tankIDName(ENetEvent& event, const std::string& header)
         send_gameMessage(event.peer, {.message = "action|logon_fail\n"}); // @note triggers action|quit on client.
         return;
     }
+
+    if (disconnect_existing_sessions(event.peer, *pPeer))
+    {
+        if (!pPeer->load_by_uid(pPeer->user_id)) // @note reload the state flushed by the old session.
+        {
+            send_gameMessage(event.peer, {.message = "action|logon_fail\n"});
+            return;
+        }
+        pPeer->kicked_existing = true;
+    }
+    pPeer->logged_in = true;
 
     send_varlist(event.peer, { "OnOverrideGDPRFromServer", 18, 1, 0, 1 });
 

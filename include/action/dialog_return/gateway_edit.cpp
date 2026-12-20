@@ -13,8 +13,7 @@ void gateway_edit(ENetEvent& event, const ::hPipe &hPipe)
     if (world == worlds.end()) return;
 
     if (cord(tilex, tiley) >= world->blocks.size()) return;
-    if (world->owner != 0 && world->owner != pPeer->user_id && 
-        std::ranges::find(world->access, pPeer->user_id) == world->access.end()) return; // @note same rule as building here
+    if (!world->can_place(pPeer->user_id, ::pos{tilex, tiley}, pPeer->role)) return; // @note same rule as building here
 
     block &block = world->blocks[cord(tilex, tiley)];
 

@@ -43,6 +43,51 @@ void popup(ENetEvent& event, const ::hPipe &hPipe)
             )
         });
     }
+    else if (hPipe["buttonClicked"] == "acceptlock")
+    {
+        auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
+        if (world == worlds.end()) return;
+
+        std::vector<int> offered_positions{};
+        if (std::ranges::find(world->access_offers, pPeer->user_id) != world->access_offers.end())
+        {
+            const int lock_index = world->world_lock_index();
+            if (lock_index >= 0) offered_positions.emplace_back(lock_index);
+        }
+        for (const ::tile_lock &lock : world->tile_locks)
+        {
+            if (std::ranges::find(lock.offers, pPeer->user_id) == lock.offers.end()) continue;
+            const int lock_index = lock.pos.y_int() * 100 + lock.pos.x_int();
+            if (lock_index >= 0 && lock_index < static_cast<int>(world->blocks.size()))
+                offered_positions.emplace_back(lock_index);
+        }
+        if (offered_positions.empty()) return;
+
+        if (!world->accept_access_offers(pPeer->user_id)) return;
+
+        if (pPeer->user_id == world->owner)
+            pPeer->display_growid = std::format("`2{}``", pPeer->growid);
+        else if (std::ranges::find(world->access, pPeer->user_id) != world->access.end())
+            pPeer->display_growid = std::format("`^{}``", pPeer->growid);
+        else
+            pPeer->display_growid = std::format("`w{}``", pPeer->growid);
+        send_varlist(event.peer, { "OnNameChanged", pPeer->display_growid }, pPeer->netid);
+        send_gameMessage(event.peer, {.message = "action|play_sfx\nfile|audio/secret.wav\ndelayMS|0\n"});
+
+        for (int lock_index : offered_positions)
+        {
+            ::block &block = world->blocks[lock_index];
+            const ::pos pos{lock_index % 100, lock_index / 100};
+            const std::string item_name = id_to_item(block.fg).raw_name;
+
+            peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&pPeer, &item_name](ENetPeer *peer)
+            {
+                send_varlist(peer, { "OnConsoleMessage", std::format("``{} `owas given access to a `o{}`o.", pPeer->growid, item_name), 0 }, -1, 0);
+            });
+            send_tile_update(event, ::gamePacket{.id = block.fg, .punch = pos}, block, *world);
+        }
+        world->save();
+    }
     else if (hPipe["buttonClicked"] == "billboard_edit")
     {
         const ::item &item = id_to_item(pPeer->billboard.id);

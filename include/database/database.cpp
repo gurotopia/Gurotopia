@@ -28,7 +28,15 @@ void mysql_gateway::create_table_if_not_exist()
         "name VARCHAR(24) NOT NULL PRIMARY KEY,"
         "owner INT DEFAULT 0,"
         "blocks BLOB,"
-        "objects BLOB"
+        "objects BLOB,"
+        "is_public TINYINT DEFAULT 0,"
+        "lock_state TINYINT UNSIGNED DEFAULT 0,"
+        "minimum_entry_level INT DEFAULT 1,"
+        "tempo INT DEFAULT 100,"
+        "world_timer INT DEFAULT 0,"
+        "access_list BLOB,"
+        "access_offers BLOB,"
+        "tile_locks BLOB"
     ")");
     
     if (error) print(mysql_error(mysql));
@@ -59,6 +67,15 @@ void mysql_gateway::integrity()
     if (!column_found("peer", "level")) alter_table("peer", "level INT DEFAULT 1");
     if (!column_found("peer", "xp"))    alter_table("peer", "xp INT DEFAULT 0");
     if (!column_found("peer", "wl_storage")) alter_table("peer", "wl_storage INT DEFAULT 0");
+
+    if (!column_found("world", "is_public")) alter_table("world", "is_public TINYINT DEFAULT 0");
+    if (!column_found("world", "lock_state")) alter_table("world", "lock_state TINYINT UNSIGNED DEFAULT 0");
+    if (!column_found("world", "minimum_entry_level")) alter_table("world", "minimum_entry_level INT DEFAULT 1");
+    if (!column_found("world", "tempo")) alter_table("world", "tempo INT DEFAULT 100");
+    if (!column_found("world", "world_timer")) alter_table("world", "world_timer INT DEFAULT 0");
+    if (!column_found("world", "access_list")) alter_table("world", "access_list BLOB");
+    if (!column_found("world", "access_offers")) alter_table("world", "access_offers BLOB");
+    if (!column_found("world", "tile_locks")) alter_table("world", "tile_locks BLOB");
 }
 
 void mysql_gateway::mysql_connect()

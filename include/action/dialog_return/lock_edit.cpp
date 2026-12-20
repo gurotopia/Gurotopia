@@ -2,6 +2,8 @@
 
 #include "onVariant/ConsoleMessage.hpp"
 
+#include <algorithm>
+
 #include "lock_edit.hpp"
 
 namespace
@@ -50,11 +52,12 @@ void lock_edit(ENetEvent& event, const ::hPipe &hPipe)
     auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
     if (world == worlds.end()) return;
 
-    ::pos pos(
-        atoi(hPipe["tilex"].c_str()),
-        atoi(hPipe["tiley"].c_str())
-    );
-    const int tile_index = cord(pos.x_int(), pos.y_int());
+    const int tilex = atoi(hPipe["tilex"].c_str());
+    const int tiley = atoi(hPipe["tiley"].c_str());
+    if (tilex < 0 || tilex >= 100 || tiley < 0 || tiley >= 60) return;
+
+    ::pos pos(tilex, tiley);
+    const int tile_index = cord(tilex, tiley);
     if (tile_index < 0 || tile_index >= static_cast<int>(world->blocks.size())) return;
 
     ::block &block = world->blocks[tile_index];
@@ -73,7 +76,7 @@ void lock_edit(ENetEvent& event, const ::hPipe &hPipe)
         int tempo = atoi(hPipe["Tempo"].c_str());
         if (tempo < 1) tempo = 1;
         const bool invisibleMusic = atoi(hPipe["InvisibleMusic"].c_str()) != 0;
-        u_int entryLevel = static_cast<u_int>(std::max(atoi(hPipe["EntryLevel"].c_str()), 1));
+        u_int entryLevel = static_cast<u_int>(std::clamp(atoi(hPipe["EntryLevel"].c_str()), 1, 125));
         u_int worldTimer = static_cast<u_int>(std::max(atoi(hPipe["WorldTimer"].c_str()), 0));
 
         if (worldPublic && !world->is_public)
@@ -249,11 +252,12 @@ void remove_self_access(ENetEvent& event, const ::hPipe &hPipe)
     auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
     if (world == worlds.end()) return;
 
-    ::pos pos(
-        atoi(hPipe["tilex"].c_str()),
-        atoi(hPipe["tiley"].c_str())
-    );
-    const int tile_index = cord(pos.x_int(), pos.y_int());
+    const int tilex = atoi(hPipe["tilex"].c_str());
+    const int tiley = atoi(hPipe["tiley"].c_str());
+    if (tilex < 0 || tilex >= 100 || tiley < 0 || tiley >= 60) return;
+
+    ::pos pos(tilex, tiley);
+    const int tile_index = cord(tilex, tiley);
     if (tile_index < 0 || tile_index >= static_cast<int>(world->blocks.size())) return;
 
     ::block &block = world->blocks[tile_index];

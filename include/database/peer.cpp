@@ -249,11 +249,20 @@ void peer::add_xp(ENetEvent &event, u_short value)
         }
         if (lvl == 125) on::CountryState(event);
         send_varlist(event.peer, { "OnPlayerLeveledUp", (unsigned)lvl });
-        send_varlist(event.peer, { "OnParticleEffect", 46u, CL_Vec2f{this->pos.x + 16.0f, this->pos.y + 16.0f}, 0.0f, 0.0f });
 
-        std::string message = std::format("{} is now level {}!", this->display_growid, lvl);
-        send_varlist(event.peer, { "OnTalkBubble", this->netid, message, 0u });
-        on::ConsoleMessage(event.peer, message);
+        const std::string message = std::format("{} is now level {}!", this->display_growid, lvl);
+        auto send_level_up = [this, &message](ENetPeer *target)
+        {
+            send_varlist(target, { "OnParticleEffect", 46u, CL_Vec2f{this->pos.x + 16.0f, this->pos.y + 16.0f}, 0.0f, 0.0f });
+            send_varlist(target, { "OnTalkBubble", this->netid, message, 0u });
+            on::ConsoleMessage(target, message);
+        };
+
+        const std::string &world_name = this->recent_worlds.back();
+        if (!world_name.empty())
+            peers(world_name, PeerSearch::WORLD, send_level_up);
+        else
+            send_level_up(event.peer);
     }
 }
 

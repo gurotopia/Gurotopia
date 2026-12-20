@@ -1,7 +1,31 @@
 #include "pch.hpp"
 
+#include "database/social.hpp"
+#include "onVariant/ConsoleMessage.hpp"
+#include "tools/create_dialog.hpp"
+
 #include "popup.hpp"
+#include <cctype>
 #include <unordered_map>
+
+namespace
+{
+    ENetPeer *find_target_in_world(const ::peer *pPeer, const ::hPipe &hPipe)
+    {
+        if (pPeer == nullptr || pPeer->recent_worlds.back().empty()) return nullptr;
+        const int netid = atoi(hPipe["netID"].c_str());
+        if (netid <= 0) return nullptr;
+
+        ENetPeer *target_peer = nullptr;
+        peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&target_peer, netid](ENetPeer *p)
+        {
+            if (target_peer != nullptr || p->data == nullptr) return;
+            ::peer *pOthers = static_cast<::peer*>(p->data);
+            if (pOthers->netid == netid) target_peer = p;
+        });
+        return target_peer;
+    }
+}
 
 static const std::unordered_map<std::string, std::string> rml_pages{
     {"seed_diary_customization", "show_seed_diary_ui"},
@@ -91,4 +115,100 @@ void popup(ENetEvent& event, const ::hPipe &hPipe)
             }
         });
     }
+    else if (hPipe["buttonClicked"] == "friend_add")
+    {
+        ENetPeer *target_peer = find_target_in_world(pPeer, hPipe);
+        if (target_peer == nullptr) return;
+        ::peer *pOthers = static_cast<::peer*>(target_peer->data);
+        if (pPeer->user_id <= 0 || pOthers->user_id <= 0) return;
+
+        switch (social::send_friend_request(pPeer->user_id, pOthers->user_id))
+        {
+        case social::friend_req_result::sent:
+            on::ConsoleMessage(event.peer, std::format("`6>> Friend request sent to `${}``.``", pOthers->growid));
+            on::ConsoleMessage(target_peer,
+                std::format("`5>> `${}`` sent you a friend request! Open your Social Portal or type `/friend accept {}`.``",
+                    pPeer->growid, pPeer->growid));
+            break;
+        case social::friend_req_result::accepted_mutual:
+            on::ConsoleMessage(event.peer, std::format("`2>> You and `${}`` are now friends!``", pOthers->growid));
+            on::ConsoleMessage(target_peer, std::format("`2>> You and `${}`` are now friends!``", pPeer->growid));
+            break;
+        case social::friend_req_result::already_friends:
+            on::ConsoleMessage(event.peer, std::format("`6>> You are already friends with `${}``.``", pOthers->growid));
+            break;
+        case social::friend_req_result::already_pending:
+            on::ConsoleMessage(event.peer, std::format("`6>> You already sent a friend request to `${}``.``", pOthers->growid));
+            break;
+        case social::friend_req_result::ignored:
+            on::ConsoleMessage(event.peer, std::format("`6>> Unable to send a friend request to `${}``.``", pOthers->growid));
+            break;
+        case social::friend_req_result::invalid:
+            break;
+        }
+    }
+    else if (hPipe["buttonClicked"] == "ignore_player")
+    {
+        ENetPeer *target_peer = find_target_in_world(pPeer, hPipe);
+        if (target_peer == nullptr) return;
+        ::peer *pOthers = static_cast<::peer*>(target_peer->data);
+        if (pPeer->user_id <= 0 || pOthers->user_id <= 0 || pPeer->user_id == pOthers->user_id) return;
+
+        if (social::is_ignoring(pPeer->user_id, pOthers->user_id))
+        {
+            if (social::remove_ignore(pPeer->user_id, pOthers->user_id))
+                on::ConsoleMessage(event.peer, std::format("`6>> You are no longer ignoring `${}``.``", pOthers->growid));
+        }
+        else if (social::set_ignore(pPeer->user_id, pOthers->user_id))
+        {
+            on::ConsoleMessage(event.peer, std::format("`6>> You are now ignoring `${}``.``", pOthers->growid));
+        }
+    }
+    else if (hPipe["buttonClicked"] == "sendpm")
+    {
+        ENetPeer *target_peer = find_target_in_world(pPeer, hPipe);
+        if (target_peer == nullptr) return;
+        ::peer *pOthers = static_cast<::peer*>(target_peer->data);
+        if (pPeer->user_id <= 0 || pOthers->user_id <= 0) return;
+
+        send_varlist(event.peer, {
+            "OnDialogRequest",
+            ::create_dialog()
+                .set_default_color("`o")
+                .add_label_with_icon("big", std::format("`wMessage {}``", pOthers->display_growid), 18)
+                .add_spacer("small")
+                .embed_data("target_uid", pOthers->user_id)
+                .embed_data("target_name", pOthers->growid)
+                .add_text_input("pm_text", "Message:", "", 120)
+                .add_spacer("small")
+                .end_dialog("sendpm_dialog", "Cancel", "Send")
+        });
+    }
+}
+
+void sendpm_dialog(ENetEvent& event, const ::hPipe &hPipe)
+{
+    ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    if (pPeer == nullptr || pPeer->user_id <= 0) return;
+
+    const int target_uid = atoi(hPipe["target_uid"].c_str());
+    const std::string target_name = hPipe["target_name"];
+    std::string message = hPipe["pm_text"];
+    while (!message.empty() && std::isspace(static_cast<unsigned char>(message.back())))
+        message.pop_back();
+    while (!message.empty() && std::isspace(static_cast<unsigned char>(message.front())))
+        message.erase(message.begin());
+
+    if (message.empty()) return;
+
+    ENetPeer *target_peer = social::find_online_peer_by_uid(target_uid);
+    if (target_peer == nullptr)
+    {
+        on::ConsoleMessage(event.peer,
+            std::format("`6>> `{}` is not online right now.``",
+                target_name.empty() ? "That player" : target_name));
+        return;
+    }
+
+    social::send_private_message(event, target_peer, message);
 }

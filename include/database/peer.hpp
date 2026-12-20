@@ -157,6 +157,12 @@ public:
     u_short fires_removed{};
     u_short gbc_pity{}; // @note GBC pity; for each 100 will receive super GBC
 
+    u_int rl_pkt_sec{0};
+    u_short rl_pkt_count{0};
+    u_short rl_pkt_strikes{0};
+    u_int rl_dlg_sec{0};
+    u_short rl_dlg_count{0};
+
     /* @todo move outside */
     std::vector<::slot> trade_offers{};
     bool trade_accepted = false;

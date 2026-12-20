@@ -137,13 +137,26 @@ namespace
 
 void tile_change(ENetEvent& event, ::gamePacket gamePacket) 
 {
+    if (!event.peer || !event.peer->data) return;
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    if (pPeer->netid == 0) return;
+
+    if (!std::isfinite(gamePacket.punch.x) || !std::isfinite(gamePacket.punch.y)) return;
+    const int tx = gamePacket.punch.x_int();
+    const int ty = gamePacket.punch.y_int();
+    if (tx < 0 || tx >= 100 || ty < 0 || ty >= 60) return;
+
+    const ::pos peer_tile = pPeer->pos.by_32(true);
+    const int dx = std::abs(tx - peer_tile.x_int());
+    const int dy = std::abs(ty - peer_tile.y_int());
+    if (pPeer->role < MODERATOR && (dx > 6 || dy > 6)) return;
+
     try
     {
         auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
         if (world == worlds.end()) return;
 
-        ::block &block = world->blocks[cord(gamePacket.punch.x, gamePacket.punch.y)];
+        ::block &block = world->blocks[cord(tx, ty)];
 
         const ::item &item = id_to_item((gamePacket.id != 32 && gamePacket.id != 18) ? gamePacket.id : (block.fg != 0) ? block.fg : block.bg);
         if (item.id == 0) return;

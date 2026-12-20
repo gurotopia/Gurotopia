@@ -33,6 +33,7 @@ void item_activate_object(ENetEvent& event, ::gamePacket gamePacket)
     else
     {
         pPeer->gems += object->count;
+        pPeer->dirty = true;
         pPeer->mysql_update("gems", pPeer->gems);
         on::SetBux(event);
     }

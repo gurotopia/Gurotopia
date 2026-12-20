@@ -36,7 +36,11 @@ void action::quit_to_exit(ENetEvent& event, const std::string& header, bool skip
     }
 
     world->visitors = static_cast<u_char>(world_peers.size());
-    if (world->visitors == 0) worlds.erase(world); // @note only erase the world once nobody is left in it.
+    if (world->visitors == 0)
+    {
+        world->save();
+        worlds.erase(world); // @note only erase the world once nobody is left in it.
+    }
 
     pPeer->display_growid = std::format("`w{}``", pPeer->growid);
     if (!skip_selection) on::RequestWorldSelectMenu(event);

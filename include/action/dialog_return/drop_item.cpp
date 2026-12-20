@@ -1,5 +1,8 @@
 #include "pch.hpp"
 
+#include "onVariant/ConsoleMessage.hpp"
+#include "tools/random.hpp"
+
 #include "drop_item.hpp"
 
 void drop_item(ENetEvent& event, const ::hPipe &hPipe)
@@ -17,8 +20,31 @@ void drop_item(ENetEvent& event, const ::hPipe &hPipe)
     const short count = static_cast<short>(std::clamp(atoi(hPipe["count"].c_str()), 0, static_cast<int>(slot->count)));
     if (count == 0) return;
 
-    modify_item_inventory(event, ::slot(itemID, -count));
+    const float x_nabor = (pPeer->facing_left) ? pPeer->pos.x - 32 : pPeer->pos.x + 32; // @note peer's naboring tile (drop position)
+    const ::pos drop_pos{
+        x_nabor + RandomRange(0, 16),
+        pPeer->pos.y + RandomRange(0, 16)
+    };
+    const ::pos tile_pos = drop_pos.by_32(true);
 
-    float x_nabor = (pPeer->facing_left) ? pPeer->pos.x - 32 : pPeer->pos.x + 32; // @note peer's naboring tile (drop position)
-    add_drop(event, {itemID, count}, {x_nabor, pPeer->pos.y}, *world);
+    int capacity = 0;
+    for (const ::object &object : world->objects)
+    {
+        if (object.id == itemID && object.count < 200 && object.pos.by_32(true) == tile_pos)
+            capacity += 200 - object.count;
+    }
+    if (world->objects.size() < MAX_WORLD_OBJECTS)
+        capacity += static_cast<int>((MAX_WORLD_OBJECTS - world->objects.size()) * 200);
+
+    if (capacity <= 0)
+    {
+        on::ConsoleMessage(event.peer, "This world has too many dropped items!");
+        return;
+    }
+
+    const short drop_count = static_cast<short>(std::min<int>(count, capacity));
+    modify_item_inventory(event, ::slot(itemID, -drop_count));
+    add_object(event, {itemID, drop_count}, drop_pos, *world);
+    if (drop_count < count)
+        on::ConsoleMessage(event.peer, "This world has too many dropped items!");
 }

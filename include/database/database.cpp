@@ -37,7 +37,8 @@ void mysql_gateway::create_table_if_not_exist()
         "world_timer INT DEFAULT 0,"
         "access_list BLOB,"
         "access_offers BLOB,"
-        "tile_locks BLOB"
+        "tile_locks BLOB,"
+        "weather INT DEFAULT 0"
     ")");
     
     if (error) print(mysql_error(mysql));
@@ -78,6 +79,7 @@ void mysql_gateway::integrity()
     if (!column_found("world", "access_list")) alter_table("world", "access_list BLOB");
     if (!column_found("world", "access_offers")) alter_table("world", "access_offers BLOB");
     if (!column_found("world", "tile_locks")) alter_table("world", "tile_locks BLOB");
+    if (!column_found("world", "weather")) alter_table("world", "weather INT DEFAULT 0");
 }
 
 void mysql_gateway::mysql_connect()

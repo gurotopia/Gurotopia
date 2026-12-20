@@ -200,6 +200,8 @@ public:
 
     ::pos spawn{}; // @note position of main door
     ::pos weather{};
+    int weather_id{0};
+    bool dirty{false};
 
     ::tile_lock *tile_lock_at(const ::pos &pos);
     const ::tile_lock *tile_lock_at(const ::pos &pos) const;
@@ -234,6 +236,9 @@ public:
     ::blob serialize();
 };
 extern std::vector<world> worlds;
+inline constexpr std::size_t MAX_WORLD_OBJECTS = 400;
+
+extern void autosave_dirty_state(bool force = false);
 
 extern void send_lock_packet(ENetPeer *peer, int owner, int item_id, const ::pos &pos, const std::vector<int> &tiles);
 extern void broadcast_lock_packet(const ::world &world, int owner, int item_id, const ::pos &pos, const std::vector<int> &tiles);

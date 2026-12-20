@@ -339,16 +339,28 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 }
                 case type::WEATHER_MACHINE:
                 {
-                    ::block &weather_machine = world->blocks[cord(world->weather.x, world->weather.y)];
-
-                    if (!(block.state[2] & S_TOGGLE) && !(weather_machine.state[2] & S_TOGGLE)) weather_machine.state[2] &= ~S_TOGGLE; // @note so we can avoid the upcoming ^= if the weather machine is already toggled
-                    block.state[2] ^= S_TOGGLE; // @note if punched twice it can detoggle that is why we use ^= not |=
-                    
-                    world->weather = gamePacket.punch;
-                    
-                    peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [block, item](ENetPeer *peer)
+                    if (world->weather != gamePacket.punch && world->weather.x >= 0 && world->weather.y >= 0)
                     {
-                        send_varlist(peer, { "OnSetCurrentWeather", (block.state[2] & S_TOGGLE) ? get_weather_id(item.id) : 0 });
+                        const std::size_t prev_index = static_cast<std::size_t>(cord(world->weather.x_int(), world->weather.y_int()));
+                        if (prev_index < world->blocks.size())
+                        {
+                            ::block &weather_machine = world->blocks[prev_index];
+                            if ((weather_machine.state[2] & S_TOGGLE) && id_to_item(weather_machine.fg).type == type::WEATHER_MACHINE)
+                            {
+                                weather_machine.state[2] &= ~S_TOGGLE;
+                                send_tile_update(event, ::gamePacket{ .id = weather_machine.fg, .punch = world->weather }, weather_machine, *world);
+                            }
+                        }
+                    }
+                    block.state[2] ^= S_TOGGLE; // @note if punched twice it can detoggle that is why we use ^= not |=
+
+                    world->weather = gamePacket.punch;
+                    world->weather_id = (block.state[2] & S_TOGGLE) ? get_weather_id(item.id) : 0;
+                    world->dirty = true;
+
+                    peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [world](ENetPeer *peer)
+                    {
+                        send_varlist(peer, { "OnSetCurrentWeather", world->weather_id });
                     });
                     break;
                 }
@@ -357,6 +369,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 case type::CHEST:
                 {
                     block.state[2] ^= S_TOGGLE;
+                    world->dirty = true;
                     break;
                 }
                 case type::RANDOM:
@@ -379,6 +392,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
             if (block.hits[0] >= item.hits) block.fg = 0, block.hits[0] = 0;
             else if (block.hits[1] >= item.hits) block.bg = 0, block.hits[1] = 0;
             else return;
+            world->dirty = true;
             
             /* @todo update these changes with tile_update() */
             block.state[0] = 0;
@@ -543,6 +557,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 case 1404: // @note Door Mover
                 {
                     if (!door_mover(*world, gamePacket.punch)) throw std::runtime_error("There's no room to put the door there! You need 2 empty spaces vertically.");
+                    world->dirty = true;
 
                     std::string remember_name = world->name;
                     peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&](ENetPeer *peer) 
@@ -1028,6 +1043,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
             block.state[2] |= (pPeer->facing_left) ? S_LEFT : S_RIGHT;
             (item.type == type::BACKGROUND) ? block.bg = gamePacket.id : block.fg = gamePacket.id;
             world->mark_block_locked(gamePacket.punch, block);
+            world->dirty = true;
             modify_item_inventory(event, ::slot(item.id, -1));
         }
         gamePacket.netid = pPeer->netid; // @todo sometimes rgt has this as 0

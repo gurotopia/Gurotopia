@@ -1,6 +1,7 @@
 #include "pch.hpp"
 
 #include "onVariant/ConsoleMessage.hpp"
+#include "tools/string.hpp"
 
 #include <algorithm>
 
@@ -8,16 +9,6 @@
 
 namespace
 {
-    std::string username_of(int user_id)
-    {
-        if (user_id <= 0) return "DeletedUser";
-
-        ::peer offline{};
-        offline.user_id = user_id;
-        std::string name = offline.mysql_select<std::string>("growid", "", true);
-        return name.empty() ? "DeletedUser" : name;
-    }
-
     void bubble(ENetEvent &event, const std::string &message)
     {
         ::peer *pPeer = static_cast<::peer*>(event.peer->data);

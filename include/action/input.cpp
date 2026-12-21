@@ -4,6 +4,7 @@
 #include "onVariant/ConsoleMessage.hpp"
 #include "tools/time.hpp"
 #include "tools/random.hpp"
+#include "tools/return_msg.hpp"
 
 #include "input.hpp"
 
@@ -40,8 +41,7 @@ void action::input(ENetEvent& event, const std::string& header)
 
         if (auto it = cmd_pool.find(command); it != cmd_pool.end())
             it->second(event, std::move(text));
-        else 
-            send_gameMessage(event.peer, {.message = "action|log\nmsg|`4Unknown command.`` Enter `$/?`` for a list of valid commands."});
+        else unknown_command(event);
     }
     else 
     {

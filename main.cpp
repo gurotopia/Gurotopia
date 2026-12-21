@@ -1,6 +1,6 @@
 /*
     @copyright gurotopia (c) 2024-05-25
-    @version parent SHA: 36e84701414d50d6a81fba10c77fe158f80df12c 2026-12-15
+    @version parent SHA: 729a7b969e2a6d60f8179a7e48b8f5a0e89ebed7 2026-12-20
 */
 #include "include/pch.hpp"
 #include "include/eventType/_eventType.hpp"
@@ -53,7 +53,7 @@ int main()
     check_for_holiday();
 
     ENetEvent event{};
-    u_int last_autosave = ticks();
+    u_int last_autosave = ticks(); // @note in seconds
     while (!gSignal)
     {
         while (enet_host_service(host, &event, 1000/*ms*/) > 0)

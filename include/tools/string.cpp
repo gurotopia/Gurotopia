@@ -38,6 +38,16 @@ bool isalnum(const std::string &str)
     return true;
 }
 
+std::string username_of(int user_id)
+{
+    ::peer offline{
+        .user_id = user_id
+    };
+    std::string growid = offline.mysql_select<std::string>("growid", "", true);
+
+    return growid.empty() ? std::format("deleted_user{}", user_id) : growid;
+}
+
 #include <openssl/bio.h>
 #include <openssl/evp.h> // @include BIO_f_base64()
 

@@ -7,6 +7,8 @@
 #include "commands/weather.hpp"
 #include "tools/random.hpp"
 #include "tools/time.hpp"
+#include "tools/string.hpp"
+#include "tools/return_msg.hpp"
 #include "tools/create_dialog.hpp"
 #include "action/quit_to_exit.hpp"
 #include "action/join_request.hpp"
@@ -20,15 +22,6 @@
 
 namespace
 {
-    std::string username_of(int user_id)
-    {
-        if (user_id <= 0) return "DeletedUser";
-
-        ::peer offline{};
-        offline.user_id = user_id;
-        std::string name = offline.mysql_select<std::string>("growid", "", true);
-        return name.empty() ? "DeletedUser" : name;
-    }
 
     std::string build_lock_edit_dialog(const ::world &world, const ::pos &pos, const ::block &block, const ::item &item)
     {
@@ -137,7 +130,6 @@ namespace
 
 void tile_change(ENetEvent& event, ::gamePacket gamePacket) 
 {
-    if (!event.peer || !event.peer->data) return;
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
     if (pPeer->netid == 0) return;
 
@@ -204,7 +196,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
         {
             if (item.type != type::LOCK && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
             {
-                bubble(event, std::format("`wThat area is owned by {}", username_of(world->tile_owner_id(gamePacket.punch))));
+                world_owned_by(event, gamePacket.punch, *world);
                 play_positioned(event, "audio/punch_locked.wav");
                 return;
             }
@@ -946,14 +938,14 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                             ((world->owner > 0 && world->owner != pPeer->user_id) ||
                              (tile_owner > 0 && tile_owner != pPeer->user_id)))
                         {
-                            bubble(event, std::format("`w{}`w allows public building here but no locks!", username_of(world->owner)));
+                            bubble(event, std::format("`w{}`w allows public building here but no locks!", username_of(world->tile_owner_id(gamePacket.punch))));
                             play_positioned(event, "audio/punch_locked.wav");
                             return;
                         }
 
                         if (!world->can_place(pPeer->user_id, pos, pPeer->role))
                         {
-                            bubble(event, std::format("`wThat area is owned by {}", username_of(world->owner)));
+                            world_owned_by(event, gamePacket.punch, *world);
                             play_positioned(event, "audio/punch_locked.wav");
                             return;
                         }
@@ -991,21 +983,21 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                         });
                         play_positioned(event, "audio/use_lock.wav");
                     }
-                    else
+                    else // @note tile lock
                     {
                         const int tile_owner = world->tile_owner_id(pos);
                         if (world->can_place(pPeer->user_id, pos, pPeer->role) &&
                             ((world->owner > 0 && world->owner != pPeer->user_id) ||
                              (tile_owner > 0 && tile_owner != pPeer->user_id)))
                         {
-                            bubble(event, std::format("`w{}`w allows public building here but no locks!", username_of(tile_owner)));
+                            bubble(event, std::format("`w{}`w allows public building here but no locks!", username_of(world->tile_owner_id(gamePacket.punch))));
                             play_positioned(event, "audio/punch_locked.wav");
                             return;
                         }
 
                         if (!world->can_place(pPeer->user_id, pos, pPeer->role))
                         {
-                            bubble(event, std::format("`wThat area is owned by {}", username_of(tile_owner)));
+                            world_owned_by(event, gamePacket.punch, *world);
                             play_positioned(event, "audio/punch_locked.wav");
                             return;
                         }

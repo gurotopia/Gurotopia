@@ -6,7 +6,6 @@
 
 void find_item(ENetEvent& event, const ::hPipe &hPipe)
 {
-    if (!event.peer || !event.peer->data) return;
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
     if (pPeer->role < DEVELOPER) return;
 

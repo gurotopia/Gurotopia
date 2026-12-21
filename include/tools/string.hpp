@@ -40,6 +40,8 @@ extern std::string join(const std::vector<std::string>& range, const std::string
 */
 extern bool isalnum(const std::string &str);
 
+std::string username_of(int user_id);
+
 extern std::string base64_decode(const std::string& encoded);
 
 /* 

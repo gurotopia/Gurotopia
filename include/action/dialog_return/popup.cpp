@@ -4,23 +4,25 @@
 #include "onVariant/ConsoleMessage.hpp"
 #include "tools/create_dialog.hpp"
 
-#include "popup.hpp"
 #include <cctype>
 #include <unordered_map>
+
+#include "popup.hpp"
 
 namespace
 {
     ENetPeer *find_target_in_world(const ::peer *pPeer, const ::hPipe &hPipe)
     {
-        if (pPeer == nullptr || pPeer->recent_worlds.back().empty()) return nullptr;
+        if (pPeer->recent_worlds.back().empty()) return {};
+        
         const int netid = atoi(hPipe["netID"].c_str());
-        if (netid <= 0) return nullptr;
+        if (netid <= 0) return {};
 
-        ENetPeer *target_peer = nullptr;
+        ENetPeer *target_peer{};
         peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&target_peer, netid](ENetPeer *p)
         {
-            if (target_peer != nullptr || p->data == nullptr) return;
             ::peer *pOthers = static_cast<::peer*>(p->data);
+
             if (pOthers->netid == netid) target_peer = p;
         });
         return target_peer;
@@ -163,9 +165,9 @@ void popup(ENetEvent& event, const ::hPipe &hPipe)
     else if (hPipe["buttonClicked"] == "friend_add")
     {
         ENetPeer *target_peer = find_target_in_world(pPeer, hPipe);
-        if (target_peer == nullptr) return;
+        if (!target_peer) return;
+
         ::peer *pOthers = static_cast<::peer*>(target_peer->data);
-        if (pPeer->user_id <= 0 || pOthers->user_id <= 0) return;
 
         switch (social::send_friend_request(pPeer->user_id, pOthers->user_id))
         {
@@ -195,9 +197,10 @@ void popup(ENetEvent& event, const ::hPipe &hPipe)
     else if (hPipe["buttonClicked"] == "ignore_player")
     {
         ENetPeer *target_peer = find_target_in_world(pPeer, hPipe);
-        if (target_peer == nullptr) return;
+        if (!target_peer) return;
+
         ::peer *pOthers = static_cast<::peer*>(target_peer->data);
-        if (pPeer->user_id <= 0 || pOthers->user_id <= 0 || pPeer->user_id == pOthers->user_id) return;
+        if (pPeer->user_id == pOthers->user_id) return;
 
         if (social::is_ignoring(pPeer->user_id, pOthers->user_id))
         {
@@ -212,9 +215,9 @@ void popup(ENetEvent& event, const ::hPipe &hPipe)
     else if (hPipe["buttonClicked"] == "sendpm")
     {
         ENetPeer *target_peer = find_target_in_world(pPeer, hPipe);
-        if (target_peer == nullptr) return;
+        if (!target_peer) return;
+
         ::peer *pOthers = static_cast<::peer*>(target_peer->data);
-        if (pPeer->user_id <= 0 || pOthers->user_id <= 0) return;
 
         send_varlist(event.peer, {
             "OnDialogRequest",

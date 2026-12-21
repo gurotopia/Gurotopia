@@ -1,9 +1,13 @@
 #include "pch.hpp"
+#include "tools/return_msg.hpp"
 
 #include "find.hpp"
 
 void find(ENetEvent& event, const std::string_view text)
 {
+    ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    if (pPeer->role < DEVELOPER) return unknown_command(event);
+
     send_varlist(event.peer, {
         "OnDialogRequest", 
         "set_default_color|`o\n"

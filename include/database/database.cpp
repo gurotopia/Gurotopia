@@ -82,6 +82,7 @@ int mysql_gateway::alter_table(const std::string &table, const std::string &colu
 /* @note i use this for new columns. this could be removed once i 100% copy rgt. */
 void mysql_gateway::integrity()
 {
+    if (!column_found("peer", "inventory")) alter_table("peer", "inventory BLOB");
     if (!column_found("peer", "gems"))  alter_table("peer", "gems BIGINT DEFAULT 0");
     if (!column_found("peer", "level")) alter_table("peer", "level INT DEFAULT 1");
     if (!column_found("peer", "xp"))    alter_table("peer", "xp INT DEFAULT 0");

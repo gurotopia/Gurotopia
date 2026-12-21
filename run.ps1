@@ -14,35 +14,6 @@ if ([string]::IsNullOrWhiteSpace($Root)) {
 }
 Set-Location -LiteralPath $Root
 
-function Add-MsysRuntimeToPath {
-    $candidates = @()
-    if (-not [string]::IsNullOrWhiteSpace($env:MSYS2_ROOT)) {
-        $candidates += (Join-Path $env:MSYS2_ROOT 'ucrt64\bin')
-        $candidates += (Join-Path $env:MSYS2_ROOT 'usr\bin')
-    }
-    $candidates += 'C:\msys64\ucrt64\bin'
-    $candidates += 'C:\msys64\usr\bin'
-
-    $existing = @()
-    if (-not [string]::IsNullOrEmpty($env:PATH)) {
-        $existing = @($env:PATH -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-    }
-    $existingNormalized = @($existing | ForEach-Object { $_.TrimEnd('\').ToLowerInvariant() })
-
-    $toPrepend = @()
-    foreach ($dir in $candidates) {
-        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
-        $norm = $dir.TrimEnd('\').ToLowerInvariant()
-        if ($existingNormalized -contains $norm) { continue }
-        $existingNormalized += $norm
-        $toPrepend += $dir
-    }
-
-    if ($toPrepend.Count -gt 0) {
-        $env:PATH = (($toPrepend + $existing) -join ';')
-    }
-}
-
 function Assert-NoRunningGurotopia {
     param([string]$MainExePath)
     $normalizedTarget = [System.IO.Path]::GetFullPath($MainExePath).ToLowerInvariant()
@@ -63,20 +34,12 @@ function Assert-NoRunningGurotopia {
     }
 }
 
-function Invoke-GurotopiaMain {
-    param([string]$MainExePath)
-    Add-MsysRuntimeToPath
-    Write-Host "Starting Gurotopia..."
-    & $MainExePath
-    $code = 0
-    if ($null -ne $LASTEXITCODE) { $code = [int]$LASTEXITCODE }
+function Invoke-GurotopiaBuild {
+    Write-Host "Building and starting Gurotopia..."
+    $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'build.bat') -WorkingDirectory $Root -NoNewWindow -Wait -PassThru
+    $code = $proc.ExitCode
     if ($code -ne 0) {
-        $hex = ('0x{0:X8}' -f ([BitConverter]::ToUInt32([BitConverter]::GetBytes($code), 0)))
-        if ($hex -eq '0xC0000135') {
-            Write-Host "Error: Gurotopia (main.exe) exited with code $code ($hex) because a required DLL was not found (for example libstdc++-6.dll or libssl-3-x64.dll from C:\msys64\ucrt64\bin, or libmariadb.dll). Install MSYS2 UCRT64 or set MSYS2_ROOT." -ForegroundColor Red
-        } else {
-            Write-Host "Error: Gurotopia (main.exe) exited with code $code ($hex). If another instance is using port 17091 or 443, close it and try again." -ForegroundColor Red
-        }
+        Write-Host "Error: build.bat exited with code $code." -ForegroundColor Red
     }
     return $code
 }
@@ -176,12 +139,13 @@ function Install-GuroLogin {
     Write-Host "Installed GuroLogin $tag." -ForegroundColor Green
 }
 
+$buildBat = Join-Path $Root 'build.bat'
 $mainExe = Join-Path $Root 'main.exe'
 $serverData = Join-Path $Root 'server_data.php'
 
 try {
-    if (-not (Test-Path -LiteralPath $mainExe)) {
-        throw "main.exe was not found in $Root. Build Gurotopia first (run build.bat or make)."
+    if (-not (Test-Path -LiteralPath $buildBat)) {
+        throw "build.bat was not found in $Root."
     }
     Assert-NoRunningGurotopia -MainExePath $mainExe
 
@@ -219,7 +183,7 @@ try {
             if ($guroLogin.HasExited) {
                 throw "GuroLogin exited immediately (exit code $($guroLogin.ExitCode))."
             }
-            $exitCode = Invoke-GurotopiaMain -MainExePath $mainExe
+            $exitCode = Invoke-GurotopiaBuild
         } finally {
             if ($null -ne $guroLogin) {
                 try { $guroLogin.Refresh() } catch { Write-Verbose "Could not refresh GuroLogin process state: $($_.Exception.Message)" }
@@ -253,7 +217,7 @@ try {
         Write-Host "server_data.php loginurl is already $loginUrl"
     }
 
-    $code = Invoke-GurotopiaMain -MainExePath $mainExe
+    $code = Invoke-GurotopiaBuild
     exit $code
 } catch {
     Write-Host ""

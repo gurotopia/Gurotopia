@@ -79,6 +79,8 @@ T peer::mysql_select(const std::string &column, const std::string &arg, bool by_
     hStmt.fetch();
     if constexpr (std::is_same_v<T, std::string>)
         value.resize(length);
+    else if constexpr (std::is_same_v<T, ::blob>)
+        value.resize(length);
 
     return value;
 }
@@ -99,6 +101,7 @@ void peer::mysql_select_all(bool by_user_id)
     if (saved_skin != 0u) this->skin_color = saved_skin;
     auto inventory   = this->mysql_select<::blob>("inventory", "", by_user_id);
 
+    this->slots.clear();
     if (inventory.size() >= sizeof(int)/*slot_size*/ + sizeof(short)/*size*/)
     {
         int pos{};
@@ -106,20 +109,26 @@ void peer::mysql_select_all(bool by_user_id)
 
         short size{};
         inventory.read_i16(size, pos);
-        this->slots.resize(size);
-        for (::slot &slot : this->slots)
+        if (size > 0)
         {
-            if (!inventory.read_i16(slot.id, pos)) break;
-            if (!inventory.read_i16(slot.count, pos)) break;
+            this->slots.resize(size);
+            for (::slot &slot : this->slots)
+            {
+                if (!inventory.read_i16(slot.id, pos)) break;
+                if (!inventory.read_i16(slot.count, pos)) break;
+            }
         }
     }
-    else
+    if (this->slot_size <= 0 || this->slots.empty())
     {
-        this->slot_size = 16;
-        this->slots.resize(3ull); // @note default starter items
-        this->slots[0ull] = ::slot{18, 1};   // @note fist
-        this->slots[1ull] = ::slot{32, 1};   // @note wrench
-        this->slots[2ull] = ::slot{9640, 1}; // @note my first world lock
+        if (this->slot_size <= 0) this->slot_size = 16;
+        if (this->slots.empty())
+        {
+            this->slots.resize(3ull); // @note default starter items
+            this->slots[0ull] = ::slot{18, 1};   // @note fist
+            this->slots[1ull] = ::slot{32, 1};   // @note wrench
+            this->slots[2ull] = ::slot{9640, 1}; // @note my first world lock
+        }
         this->mysql_update_all();
     }
 }

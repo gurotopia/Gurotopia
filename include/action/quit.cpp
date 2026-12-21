@@ -2,6 +2,7 @@
 
 #include "action/quit_to_exit.hpp"
 #include "database/social.hpp"
+#include "database/trade.hpp"
 #include "onVariant/ConsoleMessage.hpp"
 
 #include "quit.hpp"
@@ -13,6 +14,7 @@ void action::quit(ENetEvent& event, const std::string& header)
     if (event.peer == nullptr) return;
     if (event.peer->data != nullptr) 
     {
+        trade::cancel(event.peer);
         ::peer *pPeer = static_cast<::peer*>(event.peer->data);
         if (pPeer->user_id > 0 && !pPeer->growid.empty())
         {

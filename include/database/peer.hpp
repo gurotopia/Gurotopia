@@ -163,10 +163,6 @@ public:
     u_int rl_dlg_sec{0};
     u_short rl_dlg_count{0};
 
-    /* @todo move outside */
-    std::vector<::slot> trade_offers{};
-    bool trade_accepted = false;
-
     bool dirty{false};
 };
 

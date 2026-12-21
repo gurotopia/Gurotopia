@@ -1,5 +1,6 @@
 #include "pch.hpp"
 
+#include "database/trade.hpp"
 #include "onVariant/ConsoleMessage.hpp"
 #include "tools/random.hpp"
 
@@ -8,6 +9,7 @@
 void drop_item(ENetEvent& event, const ::hPipe &hPipe)
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    if (trade::is_trading(pPeer->user_id)) return;
 
     auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
     if (world == worlds.end()) return;

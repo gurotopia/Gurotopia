@@ -16,6 +16,7 @@
 #include "socialportal.hpp"
 #include "friends.hpp"
 #include "megaphone.hpp"
+#include "vending.hpp"
 
 #include "__dialog_return.hpp"
 
@@ -41,5 +42,7 @@ std::unordered_map<std::string, std::function<void(ENetEvent &, const ::hPipe &)
     {"create_blast", std::bind(&create_blast, std::placeholders::_1, std::placeholders::_2)},
     {"socialportal", std::bind(&socialportal, std::placeholders::_1, std::placeholders::_2)},
     {"friends", std::bind(&friends_dialog, std::placeholders::_1, std::placeholders::_2)},
-    {"megaphone", std::bind(&megaphone, std::placeholders::_1, std::placeholders::_2)}
+    {"megaphone", std::bind(&megaphone, std::placeholders::_1, std::placeholders::_2)},
+    {"vending", std::bind(&vending_dialog, std::placeholders::_1, std::placeholders::_2)},
+    {"vending_buy", std::bind(&vending_buy_dialog, std::placeholders::_1, std::placeholders::_2)}
 };

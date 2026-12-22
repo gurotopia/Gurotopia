@@ -12,6 +12,7 @@
 #include "tools/create_dialog.hpp"
 #include "action/quit_to_exit.hpp"
 #include "action/join_request.hpp"
+#include "action/dialog_return/vending.hpp"
 
 #include "item_activate_object.hpp"
 #include "item_activate.hpp"
@@ -186,7 +187,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
         }
         else if (gamePacket.id == 32) // @note wrenching a block
         {
-            if (item.type != type::LOCK && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
+            if (item.type != type::LOCK && item.type != type::VENDING_MACHINE && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
             {
                 play_positioned(event, "audio/cant_place_tile.wav");
                 return;
@@ -452,6 +453,10 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 }
                 world->save();
                 tile_update = true;
+            }
+            else if (item.type == type::VENDING_MACHINE)
+            {
+                return_vending_contents(event, *world, gamePacket.punch);
             }
 
             world->mark_block_locked(gamePacket.punch, block);
@@ -823,21 +828,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 }
                 case type::VENDING_MACHINE:
                 {
-                    send_varlist(event.peer, {
-                        "OnDialogRequest",
-                        ::create_dialog()
-                            .set_default_color("`o")
-                            .add_label_with_icon("big", std::format("`w{}``", item.raw_name), item.id)
-                            .add_spacer("small")
-                            .embed_data("tilex", gamePacket.punch.x)
-                            .embed_data("tiley", gamePacket.punch.y)
-                            .add_textbox("This machine is empty.")
-                            .add_item_picker("stockitem", "`wPut an item in``", "Choose an item to put in the machine!")
-                            .add_smalltext("Upgrade to a DigiVend Machine for `44,000 Gems``.")
-                            .add_button("upgradedigital", "Upgrade to DigiVend")
-                            .add_spacer("small")
-                            .end_dialog("vending", "Close", "")
-                    });
+                    open_vending_dialog(event, *world, gamePacket.punch, item);
                     break;
                 }
             }
@@ -907,6 +898,12 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 case type::SIGN:
                 {
                     world->signs.emplace_back("", gamePacket.punch);
+                    tile_update = true;
+                    break;
+                }
+                case type::VENDING_MACHINE:
+                {
+                    world->vendings.emplace_back(::vending{.pos = gamePacket.punch, .owner_id = pPeer->user_id});
                     tile_update = true;
                     break;
                 }

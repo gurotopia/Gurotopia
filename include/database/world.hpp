@@ -155,6 +155,16 @@ struct tile_lock
     u_int world_timer{};
 };
 
+struct vending
+{
+    ::pos pos{};
+    int owner_id{};
+    u_int item_id{};
+    int count{};
+    int price{};  // @note >0: WLs per item, <0: items per WL, 0: disabled
+    int earned{}; // @note accumulated WLs
+};
+
 class world 
 {
 public:
@@ -197,6 +207,7 @@ public:
     std::vector<::random_block> random_blocks{};
     std::vector<::sign> signs{};
     std::vector<::tree> trees{};
+    std::vector<::vending> vendings{};
 
     ::pos spawn{}; // @note position of main door
     ::pos weather{};
@@ -205,6 +216,8 @@ public:
 
     ::tile_lock *tile_lock_at(const ::pos &pos);
     const ::tile_lock *tile_lock_at(const ::pos &pos) const;
+    ::vending *vending_at(const ::pos &pos);
+    const ::vending *vending_at(const ::pos &pos) const;
     ::tile_lock *tile_lock_covering(const ::pos &pos);
     const ::tile_lock *tile_lock_covering(const ::pos &pos) const;
     bool is_locked_tile(const ::pos &pos) const;

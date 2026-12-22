@@ -158,6 +158,43 @@ namespace
             }
         }
     }
+
+    ::blob encode_vendings(const std::vector<::vending> &vendings)
+    {
+        ::blob blob;
+        blob.i32((int)vendings.size());
+        for (const ::vending &v : vendings)
+        {
+            blob.i32(v.pos.x_int());
+            blob.i32(v.pos.y_int());
+            blob.i32(v.owner_id);
+            blob.u32(v.item_id);
+            blob.i32(v.count);
+            blob.i32(v.price);
+            blob.i32(v.earned);
+        }
+        return blob;
+    }
+
+    void decode_vendings(::blob &blob, std::vector<::vending> &vendings)
+    {
+        vendings.clear();
+        int pos{};
+        int count{};
+        if (!blob.read_i32(count, pos) || count < 0) return;
+
+        for (int i = 0; i < count; ++i)
+        {
+            int x{}, y{};
+            ::vending v{};
+            if (!blob.read_i32(x, pos) || !blob.read_i32(y, pos) ||
+                !blob.read_i32(v.owner_id, pos) || !blob.read_u32(v.item_id, pos) ||
+                !blob.read_i32(v.count, pos) || !blob.read_i32(v.price, pos) ||
+                !blob.read_i32(v.earned, pos)) break;
+            v.pos = ::pos{x, y};
+            vendings.emplace_back(v);
+        }
+    }
 }
 
 char get_type(const ::item &item)
@@ -267,6 +304,24 @@ const ::tile_lock *world::tile_lock_at(const ::pos &pos) const
     for (const ::tile_lock &lock : this->tile_locks)
         if (lock.pos.x_int() == x && lock.pos.y_int() == y) return &lock;
     return nullptr;
+}
+
+::vending *world::vending_at(const ::pos &pos)
+{
+    const int x = pos.x_int();
+    const int y = pos.y_int();
+    for (::vending &v : this->vendings)
+        if (v.pos.x_int() == x && v.pos.y_int() == y) return &v;
+    return {};
+}
+
+const ::vending *world::vending_at(const ::pos &pos) const
+{
+    const int x = pos.x_int();
+    const int y = pos.y_int();
+    for (const ::vending &v : this->vendings)
+        if (v.pos.x_int() == x && v.pos.y_int() == y) return &v;
+    return {};
 }
 
 ::tile_lock *world::tile_lock_covering(const ::pos &pos)
@@ -865,6 +920,12 @@ void world::refresh_tile_lock_map()
                     blob.push_back(tree->to_blob(true));
                 }
             }
+            else if (type == '\x18'/*vending*/)
+            {
+                const ::vending *v = this->vending_at(block_pos);
+                blob.u32(v ? v->item_id : 0);
+                blob.i32(v ? v->price : 0);
+            }
         }
         ++i;
     }
@@ -1032,6 +1093,10 @@ void world::mysql_select_all()
         }
     }
     {
+        ::blob blob = this->mysql_select<::blob>("vendings");
+        decode_vendings(blob, this->vendings);
+    }
+    {
         ::blob blob = this->mysql_select<::blob>("objects"); // @note ::blob is cut to the real length, std::vector<u_char> stays at the full buffer size
         
         int pos{};
@@ -1076,6 +1141,7 @@ void world::save()
     this->mysql_update("access_list", encode_int_list(this->access));
     this->mysql_update("access_offers", encode_int_list(this->access_offers));
     this->mysql_update("tile_locks", encode_tile_locks(this->tile_locks));
+    this->mysql_update("vendings", encode_vendings(this->vendings));
     {
         ::blob blob;
 
@@ -1341,6 +1407,13 @@ namespace
                 {
                     blob.push_back(tree->to_blob(true));
                 }
+                break;
+            }
+            case type::VENDING_MACHINE:
+            {
+                const ::vending *v = world.vending_at(gamePacket.punch);
+                blob.u32(v ? v->item_id : 0);
+                blob.i32(v ? v->price : 0);
                 break;
             }
         }

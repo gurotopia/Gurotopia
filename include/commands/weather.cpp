@@ -1,5 +1,7 @@
 #include "pch.hpp"
 
+#include "onVariant/ConsoleMessage.hpp"
+
 #include "weather.hpp"
 
 int get_weather_id(u_int item_id)
@@ -76,7 +78,13 @@ int get_weather_id(u_int item_id)
 
 void weather(ENetEvent& event, const std::string_view text)
 {
-    const std::string id{ text.substr(sizeof("/weather ")-1) };
+    const std::size_t pos = text.find_first_not_of(' ', sizeof("/weather ") - 1);
+    if (text.size() <= sizeof("/weather ") - 1 || pos == std::string_view::npos)
+    {
+        on::ConsoleMessage(event.peer, "`6>> Usage: /weather <id>``");
+        return;
+    }
+    const std::string id{ text.substr(pos) };
 
     send_varlist(event.peer, {
         "OnSetCurrentWeather",

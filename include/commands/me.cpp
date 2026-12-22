@@ -7,7 +7,13 @@
 void me(ENetEvent& event, const std::string_view text)
 {
     
-    const std::string message{ text.substr(sizeof("/me ")-1) };
+    const std::size_t pos = text.find_first_not_of(' ', sizeof("/me ") - 1);
+    if (text.size() <= sizeof("/me ") - 1 || pos == std::string_view::npos)
+    {
+        on::ConsoleMessage(event.peer, "`6>> Usage: /me <message>``");
+        return;
+    }
+    const std::string message{ text.substr(pos) };
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
     
     peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&event, &pPeer, message](ENetPeer *peer)

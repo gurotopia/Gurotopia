@@ -1,12 +1,19 @@
 #include "pch.hpp"
 
 #include "onVariant/SetClothing.hpp"
+#include "onVariant/ConsoleMessage.hpp"
 
 #include "skin.hpp"
 
 void skin(ENetEvent& event, const std::string_view text)
 {
-    const std::string id{ text.substr(sizeof("/skin ")-1) };
+    const std::size_t pos = text.find_first_not_of(' ', sizeof("/skin ") - 1);
+    if (text.size() <= sizeof("/skin ") - 1 || pos == std::string_view::npos)
+    {
+        on::ConsoleMessage(event.peer, "`6>> Usage: /skin <color>``");
+        return;
+    }
+    const std::string id{ text.substr(pos) };
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
 
     try

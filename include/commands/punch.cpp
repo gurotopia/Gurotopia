@@ -1,6 +1,7 @@
 #include "pch.hpp"
 
 #include "onVariant/SetClothing.hpp"
+#include "onVariant/ConsoleMessage.hpp"
 
 #include "punch.hpp"
 
@@ -30,7 +31,13 @@ u_char get_punch_id(u_int item_id)
 
 void punch(ENetEvent& event, const std::string_view text) 
 {
-    const std::string id{ text.substr(sizeof("/punch ")-1) };
+    const std::size_t pos = text.find_first_not_of(' ', sizeof("/punch ") - 1);
+    if (text.size() <= sizeof("/punch ") - 1 || pos == std::string_view::npos)
+    {
+        on::ConsoleMessage(event.peer, "`6>> Usage: /punch <id>``");
+        return;
+    }
+    const std::string id{ text.substr(pos) };
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
 
     pPeer->punch_effect = (u_char)atoi(id.c_str());

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdlib>
+#include <functional>
 
 namespace
 {
@@ -32,6 +33,17 @@ namespace
             if (!blob.read_i32(value, pos)) break;
             values.emplace_back(value);
         }
+    }
+
+    std::vector<u_short> decompose_gems(int amount)
+    {
+        std::vector<u_short> pieces{};
+        for (u_short denom : {u_short(100), u_short(50), u_short(10), u_short(5), u_short(1)})
+        {
+            for (; amount >= denom; amount -= denom)
+                pieces.emplace_back(denom);
+        }
+        return pieces;
     }
 
     u_short tile_lock_capacity(int item_id)
@@ -1225,6 +1237,82 @@ void remove_object(ENetEvent& event, signed uid)
 int add_object(ENetEvent& event, ::slot slot, const ::pos& pos, ::world &world)
 {
     if (slot.count <= 0) return 0;
+
+    if (slot.id == 112/*gem*/)
+    {
+        const ::pos tile_pos = pos.by_32(true);
+        std::vector<u_int> merge_uids{};
+        std::vector<u_short> existing_counts{};
+        int total = slot.count;
+
+        for (const ::object &object : world.objects)
+        {
+            if (object.id != 112 || object.count >= 100 || object.pos.by_32(true) != tile_pos) continue;
+            merge_uids.emplace_back(object.uid);
+            existing_counts.emplace_back(object.count);
+            total += object.count;
+        }
+
+        const std::vector<u_short> pieces = decompose_gems(total);
+        const std::vector<u_short> incoming = decompose_gems(slot.count);
+        std::vector<u_short> combined = existing_counts;
+        combined.insert(combined.end(), incoming.begin(), incoming.end());
+        std::ranges::sort(combined, std::greater<>{});
+
+        const ::pos base_pos = tile_pos.by_32(false);
+        int last_uid = 0;
+
+        if (combined == pieces)
+        {
+            if (world.objects.size() + incoming.size() > MAX_WORLD_OBJECTS) return 0;
+            for (u_short value : incoming)
+            {
+                const ::pos drop_pos{ base_pos.x + RandomRange(0, 16), base_pos.y + RandomRange(0, 16) };
+                ::object &it = world.objects.emplace_back(::object(112, value, drop_pos, ++world.last_object_uid));
+                last_uid = it.uid;
+                world.dirty = true;
+
+                item_change_object(event, ::gamePacket{
+                    .netid = (int)0xffffffff,
+                    .uid   = (int)it.uid,
+                    .count = (float)it.count,
+                    .id    = it.id,
+                    .pos   = it.pos
+                });
+            }
+            return last_uid;
+        }
+
+        if (world.objects.size() - merge_uids.size() + pieces.size() > MAX_WORLD_OBJECTS) return 0;
+        for (u_int uid : merge_uids)
+        {
+            item_change_object(event, ::gamePacket{
+                .netid = (int)0xfffffffe,
+                .uid   = (int)0xffffffff,
+                .id    = (int)uid
+            });
+        }
+        std::erase_if(world.objects, [&merge_uids](const ::object &object) {
+            return std::ranges::find(merge_uids, object.uid) != merge_uids.end();
+        });
+
+        for (u_short value : pieces)
+        {
+            const ::pos drop_pos{ base_pos.x + RandomRange(0, 16), base_pos.y + RandomRange(0, 16) };
+            ::object &it = world.objects.emplace_back(::object(112, value, drop_pos, ++world.last_object_uid));
+            last_uid = it.uid;
+            world.dirty = true;
+
+            item_change_object(event, ::gamePacket{
+                .netid = (int)0xffffffff,
+                .uid   = (int)it.uid,
+                .count = (float)it.count,
+                .id    = it.id,
+                .pos   = it.pos
+            });
+        }
+        return last_uid;
+    }
 
     const ::pos tile_pos = pos.by_32(true);
     int remaining = slot.count;

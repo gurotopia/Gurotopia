@@ -292,10 +292,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                             case 1008: // @note ATM
                             {
                                 u_char gems = RandomRange(1, 100); // @note source: https://growtopia.fandom.com/wiki/ATM_Machine
-                                for (short i : {100, 50, 10, 5, 1}/* gem type */)
-                                    for (; gems >= i; gems -= i/* downgrade type */)
-                                        add_drop(event, {112, i}, gamePacket.punch.by_32(), *world);
-                                        
+                                add_drop(event, {112, gems}, gamePacket.punch.by_32(), *world);
                                 break;
                             }
                             case 872:/*chicken*/ case 866:/*cow*/ case 1632:/*coffee maker*/ case 3888:/*sheep*/
@@ -507,11 +504,8 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
 
                     if (!RandomRange(0, (rarity_to_gem > 1) ? 1 : 4)) // @note double chances if farmable.
                     {
-                        /* @todo merge gems more effectively */
                         u_char gems = RandomRange(1, rarity_to_gem);
-                        for (short i : {10, 5, 1}/* gem type */)
-                            for (; gems >= i; gems -= i/* downgrade type */)
-                                add_drop(event, {112, i}, gamePacket.punch.by_32(), *world);
+                        add_drop(event, {112, gems}, gamePacket.punch.by_32(), *world);
                     }
                     if (!RandomRange(0, (rarity_to_gem > 1) ? 2 : 4)) add_drop(event, ::slot(item.id + 1, 1), gamePacket.punch.by_32(), *world); 
                     else if (!RandomRange(0, (rarity_to_gem > 1) ? 4 : 8)) add_drop(event, ::slot(item.id, 1), gamePacket.punch.by_32(), *world);

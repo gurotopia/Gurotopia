@@ -1,5 +1,6 @@
 #include "pch.hpp"
 
+#include "database/trade.hpp"
 #include "onVariant/ConsoleMessage.hpp"
 
 #include "trash_item.hpp"
@@ -7,6 +8,7 @@
 void trash_item(ENetEvent& event, const ::hPipe &hPipe)
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    if (trade::is_trading(pPeer->user_id)) return;
 
     const short itemID = atoi(hPipe["itemID"].c_str());
 

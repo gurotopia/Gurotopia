@@ -1,5 +1,6 @@
 #include "pch.hpp"
 
+#include "database/trade.hpp"
 #include "onVariant/RequestWorldSelectMenu.hpp"
 #include "onVariant/ConsoleMessage.hpp"
 
@@ -10,6 +11,8 @@ void action::quit_to_exit(ENetEvent& event, const std::string& header, bool skip
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
 
     if (pPeer->netid == 0) return; // @note already outside a world; ignore duplicate quit_to_exit packets.
+
+    trade::cancel(event.peer);
 
     auto world = std::ranges::find(worlds, pPeer->recent_worlds.back(), &::world::name);
     if (world == worlds.end()) return; // @note peer was not in a world, therefore nothing to exit from.

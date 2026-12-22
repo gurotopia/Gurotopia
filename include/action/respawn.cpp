@@ -1,10 +1,13 @@
 #include "pch.hpp"
 
+#include "database/trade.hpp"
+
 #include "respawn.hpp"
 
 void action::respawn(ENetEvent& event, const std::string& header) 
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    trade::cancel(event.peer);
 
     send_varlist(event.peer, { "OnSetFreezeState", 2u }, pPeer->netid);
     send_varlist(event.peer, { "OnKilled"}, pPeer->netid);

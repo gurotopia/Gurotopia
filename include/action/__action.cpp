@@ -20,6 +20,8 @@
 #include "trash.hpp"
 #include "wrench.hpp"
 #include "trade_started.hpp"
+#include "trade_accept.hpp"
+#include "trade_cancel.hpp"
 #include "mod_trade.hpp"
 #include "rem_trade.hpp"
 #include "itemfavourite.hpp"
@@ -57,6 +59,8 @@ std::unordered_map<std::string, std::function<void(ENetEvent&, const std::string
     {"action|trash", std::bind(&action::trash, std::placeholders::_1, std::placeholders::_2)},
     {"action|wrench", std::bind(&action::wrench, std::placeholders::_1, std::placeholders::_2)},
     {"action|trade_started", std::bind(&action::trade_started, std::placeholders::_1, std::placeholders::_2)},
+    {"action|trade_accept", std::bind(&action::trade_accept, std::placeholders::_1, std::placeholders::_2)},
+    {"action|trade_cancel", std::bind(&action::trade_cancel, std::placeholders::_1, std::placeholders::_2)},
     {"action|mod_trade", std::bind(&action::mod_trade, std::placeholders::_1, std::placeholders::_2)},
     {"action|rem_trade", std::bind(&action::rem_trade, std::placeholders::_1, std::placeholders::_2)},
     {"action|itemfavourite", std::bind(&action::itemfavourite, std::placeholders::_1, std::placeholders::_2)},

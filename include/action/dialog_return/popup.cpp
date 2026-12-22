@@ -1,6 +1,7 @@
 #include "pch.hpp"
 
 #include "database/social.hpp"
+#include "database/trade.hpp"
 #include "onVariant/ConsoleMessage.hpp"
 #include "tools/create_dialog.hpp"
 
@@ -151,16 +152,10 @@ void popup(ENetEvent& event, const ::hPipe &hPipe)
     }
     else if (hPipe["buttonClicked"] == "trade")
     {
-        int user_id = atoi(hPipe["netID"].c_str());
+        ENetPeer *target_peer = find_target_in_world(pPeer, hPipe);
+        if (!target_peer) return;
 
-        peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&event, &pPeer, user_id](ENetPeer *p)
-        {
-            ::peer *pOthers = static_cast<::peer*>(p->data);
-            if (pOthers->user_id == user_id)
-            {
-                send_varlist(event.peer, { "OnStartTrade", pOthers->display_growid, pOthers->user_id });
-            }
-        });
+        trade::start(event.peer, target_peer);
     }
     else if (hPipe["buttonClicked"] == "friend_add")
     {

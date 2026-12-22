@@ -12,6 +12,7 @@
 #include "tools/create_dialog.hpp"
 #include "action/quit_to_exit.hpp"
 #include "action/join_request.hpp"
+#include "action/dialog_return/donation_box.hpp"
 
 #include "item_activate_object.hpp"
 #include "item_activate.hpp"
@@ -186,7 +187,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
         }
         else if (gamePacket.id == 32) // @note wrenching a block
         {
-            if (item.type != type::LOCK && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
+            if (item.type != type::LOCK && item.type != type::DONATION_BOX && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
             {
                 play_positioned(event, "audio/cant_place_tile.wav");
                 return;
@@ -452,6 +453,10 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 }
                 world->save();
                 tile_update = true;
+            }
+            else if (item.type == type::DONATION_BOX)
+            {
+                return_donation_box_contents(event, *world, gamePacket.punch);
             }
 
             world->mark_block_locked(gamePacket.punch, block);
@@ -821,6 +826,11 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                     // @todo
                     break;
                 }
+                case type::DONATION_BOX:
+                {
+                    open_donation_box_dialog(event, *world, gamePacket.punch, item);
+                    break;
+                }
                 case type::VENDING_MACHINE:
                 {
                     send_varlist(event.peer, {
@@ -907,6 +917,12 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 case type::SIGN:
                 {
                     world->signs.emplace_back("", gamePacket.punch);
+                    tile_update = true;
+                    break;
+                }
+                case type::DONATION_BOX:
+                {
+                    world->donations.emplace_back(::donation_box{.pos = gamePacket.punch, .owner_id = pPeer->user_id});
                     tile_update = true;
                     break;
                 }

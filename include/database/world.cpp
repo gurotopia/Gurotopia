@@ -158,6 +158,38 @@ namespace
             }
         }
     }
+
+    ::blob encode_donations(const std::vector<::donation_box> &donations)
+    {
+        ::blob blob;
+        blob.i32((int)donations.size());
+        for (const ::donation_box &box : donations)
+        {
+            blob.i32(box.pos.x_int());
+            blob.i32(box.pos.y_int());
+            blob.i32(box.owner_id);
+            blob.i32(box.balance);
+        }
+        return blob;
+    }
+
+    void decode_donations(::blob &blob, std::vector<::donation_box> &donations)
+    {
+        donations.clear();
+        int pos{};
+        int count{};
+        if (!blob.read_i32(count, pos) || count < 0) return;
+
+        for (int i = 0; i < count; ++i)
+        {
+            int x{}, y{};
+            ::donation_box box{};
+            if (!blob.read_i32(x, pos) || !blob.read_i32(y, pos) ||
+                !blob.read_i32(box.owner_id, pos) || !blob.read_i32(box.balance, pos)) break;
+            box.pos = ::pos{x, y};
+            donations.emplace_back(box);
+        }
+    }
 }
 
 char get_type(const ::item &item)
@@ -172,6 +204,7 @@ char get_type(const ::item &item)
         case type::PROVIDER: return '\x09';
         case type::DISPLAY_BLOCK: return '\x17';
         case type::VENDING_MACHINE: return '\x18';
+        case type::DONATION_BOX: return '\x0c';
     }
     return '\x00';
 }
@@ -267,6 +300,24 @@ const ::tile_lock *world::tile_lock_at(const ::pos &pos) const
     for (const ::tile_lock &lock : this->tile_locks)
         if (lock.pos.x_int() == x && lock.pos.y_int() == y) return &lock;
     return nullptr;
+}
+
+::donation_box *world::donation_box_at(const ::pos &pos)
+{
+    const int x = pos.x_int();
+    const int y = pos.y_int();
+    for (::donation_box &box : this->donations)
+        if (box.pos.x_int() == x && box.pos.y_int() == y) return &box;
+    return {};
+}
+
+const ::donation_box *world::donation_box_at(const ::pos &pos) const
+{
+    const int x = pos.x_int();
+    const int y = pos.y_int();
+    for (const ::donation_box &box : this->donations)
+        if (box.pos.x_int() == x && box.pos.y_int() == y) return &box;
+    return {};
 }
 
 ::tile_lock *world::tile_lock_covering(const ::pos &pos)
@@ -865,6 +916,13 @@ void world::refresh_tile_lock_map()
                     blob.push_back(tree->to_blob(true));
                 }
             }
+            else if (type == '\x0c'/*donation box*/)
+            {
+                blob.i16(0);
+                blob.i16(0);
+                blob.i16(0);
+                blob.u8(0);
+            }
         }
         ++i;
     }
@@ -1032,6 +1090,10 @@ void world::mysql_select_all()
         }
     }
     {
+        ::blob blob = this->mysql_select<::blob>("donations");
+        decode_donations(blob, this->donations);
+    }
+    {
         ::blob blob = this->mysql_select<::blob>("objects"); // @note ::blob is cut to the real length, std::vector<u_char> stays at the full buffer size
         
         int pos{};
@@ -1076,6 +1138,7 @@ void world::save()
     this->mysql_update("access_list", encode_int_list(this->access));
     this->mysql_update("access_offers", encode_int_list(this->access_offers));
     this->mysql_update("tile_locks", encode_tile_locks(this->tile_locks));
+    this->mysql_update("donations", encode_donations(this->donations));
     {
         ::blob blob;
 
@@ -1341,6 +1404,14 @@ namespace
                 {
                     blob.push_back(tree->to_blob(true));
                 }
+                break;
+            }
+            case type::DONATION_BOX:
+            {
+                blob.i16(0);
+                blob.i16(0);
+                blob.i16(0);
+                blob.u8(0);
                 break;
             }
         }
